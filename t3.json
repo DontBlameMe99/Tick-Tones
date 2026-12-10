@@ -2,6 +2,13 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
+      "name": "Setup",
+      "command": "nix develop -c true",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
       "name": "Cleanup",
       "command": "command rm -rf .tmp node_modules main.js coverage",
       "icon": "play",
