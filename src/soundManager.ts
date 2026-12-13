@@ -6,41 +6,36 @@ import type { TickTonesSettings } from './types'
 export class SoundManager {
   soundCache: Record<string, Howl> = {}
   private loadedSounds: Record<string, string> = {}
-  private hasSounds = false
-  private soundVolumes: Record<string, number> = {}
   private soundLoader: SoundLoader
-  private settings: TickTonesSettings
+  private soundVolumes: Record<string, number> = {}
 
-  constructor(app: App, settings: TickTonesSettings, pluginDir: string) {
-    this.settings = settings
+  constructor(
+    app: App,
+    private settings: TickTonesSettings,
+    pluginDir: string
+  ) {
     this.soundLoader = new SoundLoader(app, pluginDir)
   }
 
   async init(): Promise<void> {
     this.loadedSounds = await this.soundLoader.loadSounds()
-    this.hasSounds = Object.keys(this.loadedSounds).length > 0
   }
 
   playSound(sound: string, volume: number): void {
-    if (!this.hasSounds) {
+    if (Object.keys(this.loadedSounds).length === 0) {
       console.warn('No sounds found.  Aborting.')
       return
     }
-
     const soundData = this.loadedSounds[sound]
-
     if (!soundData) {
       console.error(`Sound "${sound}" not found.`)
       return
     }
-
     let howl = this.soundCache[sound]
-
     if (!howl) {
       howl = new Howl({ src: [soundData], preload: true })
       this.soundCache[sound] = howl
     }
-
     if (this.soundVolumes[sound] !== volume) {
       howl.volume(volume)
       this.soundVolumes[sound] = volume
@@ -57,47 +52,28 @@ export class SoundManager {
       console.warn('No random sound available, playing nothing.')
       return null
     }
+    return sounds[Math.floor(Math.random() * sounds.length)]
+  }
 
-    const randomIndex = Math.floor(Math.random() * sounds.length)
-    return sounds[randomIndex]
+  private playFor(kind: 'tick' | 'untick'): void {
+    const s = this.settings
+    const cap = kind === 'tick' ? 'Tick' : 'Untick'
+    if (!s[`${kind}SoundEnabled`]) return
+    const volume = s[`${kind}SoundVolume`]
+    if (!s[`useRandom${cap}Sound`]) {
+      this.playSound(s[`${kind}Sound`], volume)
+      return
+    }
+    const randomSound = this.getRandomSound(s[`${kind}Sounds`])
+    if (randomSound) this.playSound(randomSound, volume)
   }
 
   public playTickSound(): void {
-    if (!this.settings.tickSoundEnabled) {
-      return
-    }
-
-    if (!this.settings.useRandomTickSound) {
-      this.playSound(this.settings.tickSound, this.settings.tickSoundVolume)
-      return
-    }
-
-    const randomSound = this.getRandomSound(this.settings.tickSounds)
-
-    if (!randomSound) {
-      return
-    }
-
-    this.playSound(randomSound, this.settings.tickSoundVolume)
+    this.playFor('tick')
   }
 
   public playUntickSound(): void {
-    if (!this.settings.untickSoundEnabled) {
-      return
-    }
-
-    if (!this.settings.useRandomUntickSound) {
-      this.playSound(this.settings.untickSound, this.settings.untickSoundVolume)
-      return
-    }
-
-    const randomSound = this.getRandomSound(this.settings.untickSounds)
-
-    if (!randomSound) {
-      return
-    }
-
-    this.playSound(randomSound, this.settings.untickSoundVolume)
+    this.playFor('untick')
   }
 
   public getSounds(): string[] {
@@ -105,14 +81,15 @@ export class SoundManager {
   }
 
   private disposeSounds(): void {
-    Object.values(this.soundCache).forEach((howl) => howl.unload())
+    Object.values(this.soundCache).forEach((howl) => {
+      howl.unload()
+    })
     this.soundCache = {}
     this.soundVolumes = {}
   }
 
   public async reloadSounds(): Promise<void> {
     this.loadedSounds = await this.soundLoader.loadSounds()
-    this.hasSounds = Object.keys(this.loadedSounds).length > 0
     this.disposeSounds()
   }
 
