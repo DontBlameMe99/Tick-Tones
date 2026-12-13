@@ -7,7 +7,6 @@ export class SoundManager {
   soundCache: Record<string, Howl> = {}
   private loadedSounds: Record<string, string> = {}
   private soundLoader: SoundLoader
-  private soundVolumes: Record<string, number> = {}
 
   constructor(
     app: App,
@@ -36,10 +35,7 @@ export class SoundManager {
       howl = new Howl({ src: [soundData], preload: true })
       this.soundCache[sound] = howl
     }
-    if (this.soundVolumes[sound] !== volume) {
-      howl.volume(volume)
-      this.soundVolumes[sound] = volume
-    }
+    howl.volume(volume)
     howl.play()
   }
 
@@ -80,20 +76,15 @@ export class SoundManager {
     return Object.keys(this.loadedSounds)
   }
 
-  private disposeSounds(): void {
-    Object.values(this.soundCache).forEach((howl) => {
+  public unload(): void {
+    for (const howl of Object.values(this.soundCache)) {
       howl.unload()
-    })
+    }
     this.soundCache = {}
-    this.soundVolumes = {}
   }
 
   public async reloadSounds(): Promise<void> {
     this.loadedSounds = await this.soundLoader.loadSounds()
-    this.disposeSounds()
-  }
-
-  public unload(): void {
-    this.disposeSounds()
+    this.unload()
   }
 }

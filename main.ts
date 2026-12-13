@@ -33,7 +33,7 @@ export default class TickTones extends Plugin {
     this.soundManager?.unload()
   }
 
-  async loadSettings() {
+  private async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData().catch(() => null))
   }
 

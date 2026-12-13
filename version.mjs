@@ -1,5 +1,4 @@
 import { exec } from 'node:child_process'
-import console from 'node:console'
 import { readFileSync, writeFileSync } from 'node:fs'
 import process, { exit } from 'node:process'
 import { parse } from 'semver'

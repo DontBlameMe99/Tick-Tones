@@ -79,7 +79,7 @@ describe('SoundManager', () => {
       expect(consoleErrorSpy).toHaveBeenCalledWith('Sound "nonexistent" not found.')
     })
 
-    it('creates the Howl once, reuses it, and skips redundant volume updates', async () => {
+    it('creates the Howl once, reuses it, and applies volume on every play', async () => {
       await soundManager.playSound('lorem', 0.5)
       expect(HowlMock).toHaveBeenCalledWith({
         src: ['data:audio/mp3;base64,lorem'],
@@ -89,7 +89,7 @@ describe('SoundManager', () => {
       await soundManager.playSound('lorem', 0.7)
 
       expect(HowlMock).toHaveBeenCalledTimes(1)
-      expect(mockHowlInstance.volume).toHaveBeenCalledTimes(2)
+      expect(mockHowlInstance.volume).toHaveBeenCalledTimes(3)
       expect(mockHowlInstance.volume).toHaveBeenLastCalledWith(0.7)
       expect(mockHowlInstance.play).toHaveBeenCalledTimes(3)
     })
@@ -183,7 +183,7 @@ describe('SoundManager', () => {
   })
 
   describe('reloadSounds', () => {
-    it('reloads sounds, unloads cached Howls, and resets volumes', async () => {
+    it('reloads sounds and unloads cached Howls', async () => {
       mockLoadSounds.mockResolvedValue({ lorem: 'data:audio/mp3;base64,lorem' })
       await soundManager.init()
       expect(soundManager.getSounds()).toEqual(['lorem'])

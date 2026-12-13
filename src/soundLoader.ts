@@ -33,7 +33,7 @@ export class SoundLoader {
         const ext = file.slice(file.lastIndexOf('.')).toLowerCase()
         const mimeType = MIME_TYPES[ext]
         if (!mimeType) continue
-        const fileName = file.split('/').pop()!.split('.')[0]
+        const fileName = file.slice(file.lastIndexOf('/') + 1, file.lastIndexOf('.'))
         const fileData = await this.vault.adapter.readBinary(file)
         const base64Data = uint8ToBase64(new Uint8Array(fileData))
         soundFiles[fileName] = `data:${mimeType};base64,${base64Data}`

@@ -5,7 +5,6 @@ function checkboxEl(checked: boolean): HTMLElement {
   return {
     checked,
     classList: { contains: jest.fn().mockReturnValue(true) },
-    querySelector: jest.fn(),
   } as unknown as HTMLElement
 }
 
@@ -89,6 +88,13 @@ describe('handleCheckboxMutation', () => {
       onUncheck
     )
     expect(onCheck).toHaveBeenCalledTimes(1)
+  })
+
+  it('first record for a checkbox wins even when it fires nothing', () => {
+    const el = checkboxEl(true)
+    handleCheckboxMutation([mutation(el, 'x'), mutation(el, null)], onCheck, onUncheck)
+    expect(onCheck).not.toHaveBeenCalled()
+    expect(onUncheck).not.toHaveBeenCalled()
   })
 
   it('handles mixed check/uncheck and non-task elements in one batch', () => {
