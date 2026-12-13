@@ -15,11 +15,11 @@ import type { TickTonesSettings } from './types'
 const SAMPLE_SOUNDS: Array<{ name: string; url: string }> = [
   {
     name: 'Microsoft_ToDo.wav',
-    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/master/assets/Microsoft_ToDo.wav',
+    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Microsoft_ToDo.wav',
   },
   {
     name: 'Task_Completed.wav',
-    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/master/assets/Task_Completed.wav',
+    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Task_Completed.wav',
   },
 ]
 

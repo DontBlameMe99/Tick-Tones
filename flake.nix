@@ -113,7 +113,7 @@
       apps.default = {
         type = "app";
         program = "${pkgs.writeShellScriptBin "app" ''
-          exec ${pkgs.bun}/bin/bun run ${./src/main.ts}
+          exec ${pkgs.bun}/bin/bun run ${./main.ts}
         ''}/bin/app";
       };
     });
