@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, jest } from 'bun:test'
 import { SoundLoader } from 'src/soundLoader'
 
-// Helper for btoa in Node
 describe('SoundLoader', () => {
   let app: any
-  let vault: any
   let adapter: any
 
   beforeEach(() => {
@@ -13,8 +11,7 @@ describe('SoundLoader', () => {
       list: jest.fn(),
       readBinary: jest.fn(),
     }
-    vault = { adapter }
-    app = { vault }
+    app = { vault: { adapter } }
   })
 
   it('returns empty object if assets folder does not exist', async () => {
@@ -39,6 +36,7 @@ describe('SoundLoader', () => {
         '/plugins/my-plugin/assets/bloop.wav',
         '/plugins/my-plugin/assets/readme.txt', // unsupported
         '/plugins/my-plugin/assets/sound.ogg',
+        '/plugins/my-plugin/assets/my.sound.wav',
       ],
     })
 
@@ -47,12 +45,13 @@ describe('SoundLoader', () => {
       .mockResolvedValueOnce([100, 105, 110, 103]) // "ding"
       .mockResolvedValueOnce([98, 108, 111, 111, 112]) // "bloop"
       .mockResolvedValueOnce([115, 111, 117, 110, 100]) // "sound"
+      .mockResolvedValueOnce([120]) // "x"
 
     const loader = new SoundLoader(app, '/plugins/my-plugin')
     const sounds = await loader.loadSounds()
 
     // Validate keys and values
-    expect(Object.keys(sounds).sort()).toEqual(['bloop', 'ding', 'sound'])
+    expect(Object.keys(sounds).sort()).toEqual(['bloop', 'ding', 'my.sound', 'sound'])
     expect(sounds.ding).toMatch(/^data:audio\/mpeg;base64,/)
     expect(sounds.bloop).toMatch(/^data:audio\/wav;base64,/)
     expect(sounds.sound).toMatch(/^data:audio\/ogg;base64,/)

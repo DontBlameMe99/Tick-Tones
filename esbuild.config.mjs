@@ -1,4 +1,3 @@
-import { builtinModules as builtins } from 'node:module'
 import process from 'node:process'
 import esbuild from 'esbuild'
 
@@ -30,7 +29,6 @@ const buildConfig = {
     '@lezer/common',
     '@lezer/highlight',
     '@lezer/lr',
-    ...builtins,
   ],
   format: 'cjs',
   target: 'es2018',
@@ -41,9 +39,6 @@ const buildConfig = {
   charset: 'utf8',
   legalComments: isProduction ? 'none' : 'inline',
   outfile: 'main.js',
-  define: {
-    'process.env.NODE_ENV': isProduction ? "'production'" : "'development'",
-  },
   logLevel: 'warning',
   drop: isProduction ? ['console', 'debugger'] : [],
 }
@@ -53,11 +48,9 @@ const buildConfig = {
     const context = await esbuild.context(buildConfig)
 
     if (isProduction) {
-      const result = await context.rebuild()
-
-      console.log(`Production build complete (${result.errors.length} errors)`)
+      await context.rebuild()
       await context.dispose()
-      process.exit(result.errors.length > 0 ? 1 : 0)
+      console.log('Production build complete')
     } else {
       await context.watch()
       console.log('Watching for changes...')
@@ -67,13 +60,3 @@ const buildConfig = {
     process.exit(1)
   }
 })()
-
-process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled rejection:', reason)
-  process.exit(1)
-})
-
-process.on('uncaughtException', (error) => {
-  console.error('Uncaught exception:', error)
-  process.exit(1)
-})

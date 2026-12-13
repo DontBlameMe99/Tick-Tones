@@ -4,23 +4,15 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "main": ["./main.ts"],
-      "__mocks__/*": ["./__mocks__/*"],
-      "src/*": ["./src/*"],
-      "tests/*": ["./tests/*"]
+      "src/*": ["./src/*"]
     },
     "types": ["bun-types", "node"],
-    "allowJs": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "isolatedModules": true,
     "esModuleInterop": true,
-    "importHelpers": true,
-    "sourceMap": true,
-    "inlineSources": true,
-    "lib": ["DOM", "ES2022"],
-    "skipLibCheck": true
+    "lib": ["DOM", "ES2022"]
   },
   "include": ["main.ts", "src/**/*.ts", "test/**/*.ts"]
 }

@@ -22,7 +22,6 @@
         "noUnusedImports": "error"
       },
       "suspicious": {
-        "noExplicitAny": "warn",
         "noConsole": "off"
       },
       "style": {
