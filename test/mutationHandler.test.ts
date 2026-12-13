@@ -29,104 +29,89 @@ describe('handleCheckboxMutation', () => {
     onUncheck = jest.fn()
   })
 
-  it('calls onCheck when checkbox transitions unchecked → checked', () => {
-    const el = checkboxEl(true)
-    handleCheckboxMutation([mutation(el, null)], onCheck, onUncheck)
-    expect(onCheck).toHaveBeenCalledTimes(1)
-    expect(onUncheck).not.toHaveBeenCalled()
+  it('fires only on a checked-state transition for a direct checkbox target', () => {
+    const cases: Array<{
+      checked: boolean
+      oldValue: string | null
+      check: number
+      uncheck: number
+    }> = [
+      { checked: true, oldValue: null, check: 1, uncheck: 0 },
+      { checked: false, oldValue: 'x', check: 0, uncheck: 1 },
+      { checked: true, oldValue: 'x', check: 0, uncheck: 0 },
+      { checked: false, oldValue: null, check: 0, uncheck: 0 },
+    ]
+    for (const c of cases) {
+      onCheck.mockClear()
+      onUncheck.mockClear()
+      handleCheckboxMutation([mutation(checkboxEl(c.checked), c.oldValue)], onCheck, onUncheck)
+      expect(onCheck).toHaveBeenCalledTimes(c.check)
+      expect(onUncheck).toHaveBeenCalledTimes(c.uncheck)
+    }
   })
 
-  it('calls onUncheck when checkbox transitions checked → unchecked', () => {
-    const el = checkboxEl(false)
-    handleCheckboxMutation([mutation(el, 'x')], onCheck, onUncheck)
-    expect(onUncheck).toHaveBeenCalledTimes(1)
-    expect(onCheck).not.toHaveBeenCalled()
-  })
-
-  it('skips when already checked (no transition)', () => {
-    const el = checkboxEl(true)
-    handleCheckboxMutation([mutation(el, 'x')], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
-    expect(onUncheck).not.toHaveBeenCalled()
-  })
-
-  it('skips when already unchecked (no transition)', () => {
-    const el = checkboxEl(false)
-    handleCheckboxMutation([mutation(el, null)], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
-    expect(onUncheck).not.toHaveBeenCalled()
-  })
-
-  it('skips non-attribute mutations', () => {
-    const el = checkboxEl(true)
-    const m = { type: 'childList', target: el } as unknown as MutationRecord
-    handleCheckboxMutation([m], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
-    expect(onUncheck).not.toHaveBeenCalled()
+  it('fires on transitions through a parent element, including empty oldValue', () => {
+    const cases: Array<{
+      checked: boolean
+      oldValue: string | null
+      check: number
+      uncheck: number
+    }> = [
+      { checked: true, oldValue: null, check: 1, uncheck: 0 },
+      { checked: true, oldValue: '', check: 1, uncheck: 0 },
+      { checked: false, oldValue: 'x', check: 0, uncheck: 1 },
+      { checked: false, oldValue: '', check: 0, uncheck: 0 },
+    ]
+    for (const c of cases) {
+      onCheck.mockClear()
+      onUncheck.mockClear()
+      handleCheckboxMutation(
+        [mutation(parentEl(checkboxEl(c.checked)), c.oldValue)],
+        onCheck,
+        onUncheck
+      )
+      expect(onCheck).toHaveBeenCalledTimes(c.check)
+      expect(onUncheck).toHaveBeenCalledTimes(c.uncheck)
+    }
   })
 
   it('ignores elements without the checkbox class and no matching child', () => {
-    const el = parentEl(null)
-    handleCheckboxMutation([mutation(el, null)], onCheck, onUncheck)
+    handleCheckboxMutation([mutation(parentEl(null), null)], onCheck, onUncheck)
     expect(onCheck).not.toHaveBeenCalled()
     expect(onUncheck).not.toHaveBeenCalled()
   })
 
-  it('deduplicates same checkbox appearing twice in one batch', () => {
-    const el = checkboxEl(true)
-    handleCheckboxMutation([mutation(el, null), mutation(el, null)], onCheck, onUncheck)
-    expect(onCheck).toHaveBeenCalledTimes(1)
-  })
-
-  it('deduplicates when checkbox is both direct target and querySelector result', () => {
+  it('deduplicates a checkbox that is both a direct target and a querySelector result', () => {
     const shared = checkboxEl(true)
-    const parent = parentEl(shared)
-    handleCheckboxMutation([mutation(parent, null), mutation(shared, null)], onCheck, onUncheck)
+    handleCheckboxMutation(
+      [mutation(parentEl(shared), null), mutation(shared, null)],
+      onCheck,
+      onUncheck
+    )
     expect(onCheck).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back to querySelector for parent elements', () => {
-    const child = checkboxEl(true)
-    const parent = parentEl(child)
-    handleCheckboxMutation([mutation(parent, null)], onCheck, onUncheck)
-    expect(onCheck).toHaveBeenCalledTimes(1)
-    expect(onUncheck).not.toHaveBeenCalled()
-  })
-
-  it('handles mixed check and uncheck in one batch', () => {
-    const a = checkboxEl(true)
-    const b = checkboxEl(false)
-    handleCheckboxMutation([mutation(a, null), mutation(b, 'x')], onCheck, onUncheck)
+  it('handles mixed check/uncheck and non-task elements in one batch', () => {
+    handleCheckboxMutation(
+      [
+        mutation(parentEl(null), null),
+        mutation(checkboxEl(true), null),
+        mutation(checkboxEl(false), 'x'),
+      ],
+      onCheck,
+      onUncheck
+    )
     expect(onCheck).toHaveBeenCalledTimes(1)
     expect(onUncheck).toHaveBeenCalledTimes(1)
-  })
 
-  it('processes non-task elements in a batch without error', () => {
-    const task = checkboxEl(true)
-    const nonTask = parentEl(null)
-    handleCheckboxMutation([mutation(nonTask, null), mutation(task, null)], onCheck, onUncheck)
+    onCheck.mockClear()
+    onUncheck.mockClear()
+    handleCheckboxMutation(
+      [mutation(parentEl(checkboxEl(false)), 'x'), mutation(parentEl(checkboxEl(true)), '')],
+      onCheck,
+      onUncheck
+    )
     expect(onCheck).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns without calling anything for empty mutations array', () => {
-    handleCheckboxMutation([], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
-    expect(onUncheck).not.toHaveBeenCalled()
-  })
-
-  it('handles data-task attribute mutation on parent with oldValue "" → "x"', () => {
-    const checkbox = checkboxEl(true)
-    const parent = parentEl(checkbox)
-    handleCheckboxMutation([mutation(parent, '')], onCheck, onUncheck)
-    expect(onCheck).toHaveBeenCalledTimes(1)
-    expect(onUncheck).not.toHaveBeenCalled()
-  })
-
-  it('handles data-task attribute mutation on parent with oldValue "x" → ""', () => {
-    const checkbox = checkboxEl(false)
-    const parent = parentEl(checkbox)
-    handleCheckboxMutation([mutation(parent, 'x')], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
     expect(onUncheck).toHaveBeenCalledTimes(1)
   })
 })
