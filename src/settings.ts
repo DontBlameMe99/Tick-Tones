@@ -7,34 +7,28 @@ import {
   requestUrl,
   type Setting,
   type SettingDefinitionItem,
+  type SettingDefinitionRender,
 } from 'obsidian'
 import type TickTonesSounds from '../main'
 import type { SoundManager } from './soundManager'
 import type { TickTonesSettings } from './types'
 
-const SAMPLE_SOUNDS: Array<{ name: string; url: string }> = [
-  {
-    name: 'Microsoft_ToDo.wav',
-    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Microsoft_ToDo.wav',
-  },
-  {
-    name: 'Task_Completed.wav',
-    url: 'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Task_Completed.wav',
-  },
+const SAMPLE_SOUNDS = [
+  'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Microsoft_ToDo.wav',
+  'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Task_Completed.wav',
 ]
+const sampleName = (url: string) => url.split('/').pop()!
 
-type TickTonesSettingKey = keyof TickTonesSettings
+type Key = keyof TickTonesSettings
+type ButtonSpec = { name: string; desc: string; icon: string; tooltip: string; onClick: () => void }
 
 export class TickTonesSettingsTab extends PluginSettingTab {
-  private soundManager: SoundManager
-
   constructor(
     app: App,
     private plugin: TickTonesSounds,
-    soundManager: SoundManager
+    private soundManager: SoundManager
   ) {
     super(app, plugin)
-    this.soundManager = soundManager
   }
 
   private openSoundsFolder(): void {
@@ -51,292 +45,195 @@ export class TickTonesSettingsTab extends PluginSettingTab {
   private async downloadSampleSounds(): Promise<void> {
     const adapter = this.plugin.app.vault.adapter
     const assetsPath = normalizePath(`${this.plugin.manifest.dir}/assets`)
-
-    try {
-      await adapter.mkdir(assetsPath)
-    } catch {
-      // folder already exists
-    }
-
+    await adapter.mkdir(assetsPath).catch(() => {})
     const results = await Promise.allSettled(
-      SAMPLE_SOUNDS.map(async (sound) => {
-        const response = await requestUrl(sound.url)
+      SAMPLE_SOUNDS.map(async (url) => {
+        const response = await requestUrl(url)
         if (response.status !== 200) throw new Error(`HTTP ${response.status}`)
-        const buffer = response.arrayBuffer
-        const filePath = normalizePath(`${assetsPath}/${sound.name}`)
-        await adapter.writeBinary(filePath, buffer)
+        const filePath = normalizePath(`${assetsPath}/${sampleName(url)}`)
+        await adapter.writeBinary(filePath, response.arrayBuffer)
       })
     )
-
-    const downloaded = results.filter((r) => r.status === 'fulfilled').length
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i]
+    results.forEach((result, i) => {
       if (result.status === 'rejected') {
-        console.error(`Failed to download sample sound: ${SAMPLE_SOUNDS[i].name}`, result.reason)
-        new Notice(`Failed to download ${SAMPLE_SOUNDS[i].name}`)
+        console.error(
+          `Failed to download sample sound: ${sampleName(SAMPLE_SOUNDS[i])}`,
+          result.reason
+        )
+        new Notice(`Failed to download ${sampleName(SAMPLE_SOUNDS[i])}`)
       }
-    }
-
+    })
+    const downloaded = results.filter((r) => r.status === 'fulfilled').length
     new Notice(`Downloaded ${downloaded} sample sound${downloaded === 1 ? '' : 's'}.`)
   }
 
-  public getSettingDefinitions(): SettingDefinitionItem<TickTonesSettingKey>[] {
-    const sounds = this.soundManager.getSounds()
-    const hasSounds = sounds.length > 0
-    const soundOptions = this.buildSoundOptions(sounds)
+  private buttonItem(spec: ButtonSpec, name = ''): SettingDefinitionRender {
+    return {
+      name,
+      render: (setting: Setting) => {
+        setting.setName(spec.name).setDesc(spec.desc)
+        setting.addButton((button) =>
+          button.setIcon(spec.icon).setTooltip(spec.tooltip).onClick(spec.onClick)
+        )
+      },
+    }
+  }
 
+  private soundGroup(label: 'tick' | 'untick', sounds: string[]): SettingDefinitionItem<Key> {
+    const cap = `${label[0].toUpperCase()}${label.slice(1)}`
+    const key = (suffix: string) => `${label}${suffix}` as Key
+    const enabledKey = key('SoundEnabled')
+    const enabled = () => this.plugin.settings[enabledKey] as boolean
+    const randomKey = `useRandom${cap}Sound` as Key
+    const randomEnabled = () => this.plugin.settings[randomKey] as boolean
+    const soundOptions = Object.fromEntries(sounds.map((s) => [s, s]))
+    return {
+      type: 'group',
+      heading: `${cap} sound`,
+      visible: sounds.length > 0,
+      items: [
+        {
+          name: 'Enabled',
+          desc: `Play a sound when you ${label} a checkbox.`,
+          control: { type: 'toggle', key: enabledKey },
+        },
+        {
+          name: 'Random',
+          desc: 'Pick from a selection of sounds each time.',
+          visible: enabled,
+          control: { type: 'toggle', key: randomKey },
+        },
+        {
+          name: 'Sounds',
+          desc: 'Click a sound to add or remove it from the rotation.',
+          visible: () => enabled() && randomEnabled(),
+          render: (setting: Setting) => {
+            setting.setName('Sounds')
+            const selected = this.plugin.settings[key('Sounds')] as string[]
+            const updateDesc = () =>
+              setting.setDesc(
+                selected.length > 0
+                  ? `${selected.length} selected: ${selected.join(', ')}`
+                  : 'Click a sound above to add it to the rotation.'
+              )
+            updateDesc()
+            setting.controlEl.empty()
+            const list = setting.controlEl.createDiv(`${label}-sound-list`)
+            sounds.forEach((sound) => {
+              const btnClass = label === 'tick' ? 'tick-sound-btn' : ''
+              const cls = [btnClass, selected.includes(sound) && 'mod-cta']
+                .filter(Boolean)
+                .join(' ')
+              const button = list.createEl('button', { text: sound, cls })
+              button.onclick = () => {
+                const idx = selected.indexOf(sound)
+                if (idx >= 0) {
+                  selected.splice(idx, 1)
+                  button.removeClass('mod-cta')
+                } else {
+                  selected.push(sound)
+                  button.addClass('mod-cta')
+                }
+                this.plugin.saveSettings()
+                updateDesc()
+              }
+            })
+          },
+        },
+        {
+          name: 'Single sound',
+          desc: `Pick a single sound to play on ${label}.`,
+          visible: () => enabled() && !randomEnabled(),
+          control: { type: 'dropdown', key: key('Sound'), options: soundOptions },
+        },
+        {
+          name: 'Volume',
+          desc: `How loud the ${label} sound plays.`,
+          visible: enabled,
+          control: { type: 'slider', key: key('SoundVolume'), min: 1, max: 100, step: 1 },
+        },
+        {
+          ...this.buttonItem({
+            name: 'Preview',
+            desc: `Play the current ${label} sound to test it.`,
+            icon: 'play',
+            tooltip: `Play ${label} sound`,
+            onClick: () =>
+              label === 'tick'
+                ? this.soundManager.playTickSound()
+                : this.soundManager.playUntickSound(),
+          }),
+          visible: enabled,
+        },
+      ],
+    }
+  }
+
+  public getSettingDefinitions(): SettingDefinitionItem<Key>[] {
+    const sounds = this.soundManager.getSounds()
     return [
       {
         type: 'group',
         heading: 'Get started',
-        visible: !hasSounds,
+        visible: sounds.length === 0,
         items: [
-          {
-            name: 'Drop your audio files into the plugin sounds folder, then reload below.',
-          },
-          {
-            name: '',
-            render: (setting) => {
-              setting.setName('Download sample sounds')
-              setting.setDesc('Get started with pre-made sounds.')
-              setting.addButton((button) => {
-                button
-                  .setIcon('download')
-                  .setTooltip('Download sample sounds')
-                  .onClick(async () => {
-                    await this.downloadSampleSounds()
-                    await this.soundManager.reloadSounds()
-                    this.update()
-                  })
-              })
+          { name: 'Drop your audio files into the plugin sounds folder, then reload below.' },
+          this.buttonItem({
+            name: 'Download sample sounds',
+            desc: 'Get started with pre-made sounds.',
+            icon: 'download',
+            tooltip: 'Download sample sounds',
+            onClick: async () => {
+              await this.downloadSampleSounds()
+              await this.soundManager.reloadSounds()
+              this.update()
             },
-          },
-          {
-            name: 'New to Tick Tones?',
-            render: (setting) => {
-              setting.setName('New to Tick Tones?')
-              setting.setDesc('Head over to GitHub for guides and examples.')
-              setting.addButton((button) => {
-                button.setIcon('external-link').setTooltip('Open GitHub')
-                button.onClick(() => window.open('https://github.com/DontBlameMeDev/Tick-Tones'))
-              })
+          }),
+          this.buttonItem(
+            {
+              name: 'New to Tick Tones?',
+              desc: 'Head over to GitHub for guides and examples.',
+              icon: 'external-link',
+              tooltip: 'Open GitHub',
+              onClick: () => window.open('https://github.com/DontBlameMeDev/Tick-Tones'),
             },
-          },
+            'New to Tick Tones?'
+          ),
         ],
       },
-      {
-        type: 'group',
-        heading: 'Tick sound',
-        visible: hasSounds,
-        items: [
-          {
-            name: 'Enabled',
-            desc: 'Play a sound when you tick a checkbox.',
-            control: { type: 'toggle', key: 'tickSoundEnabled' },
-          },
-          {
-            name: 'Random',
-            desc: 'Pick from a selection of sounds each time.',
-            visible: () => this.plugin.settings.tickSoundEnabled,
-            control: { type: 'toggle', key: 'useRandomTickSound' },
-          },
-          {
-            name: 'Sounds',
-            desc: 'Click a sound to add or remove it from the rotation.',
-            visible: () =>
-              this.plugin.settings.tickSoundEnabled && this.plugin.settings.useRandomTickSound,
-            render: (setting) => {
-              setting.setName('Sounds')
-              const selected = this.plugin.settings.tickSounds
-              const updateDesc = () => {
-                const count = selected.length
-                setting.setDesc(
-                  count > 0
-                    ? `${count} selected: ${selected.join(', ')}`
-                    : 'Click a sound above to add it to the rotation.'
-                )
-              }
-              updateDesc()
-              this.renderSoundList(
-                setting,
-                sounds,
-                selected,
-                'tick-sound-list',
-                (sound, button) => {
-                  const idx = selected.indexOf(sound)
-                  if (idx >= 0) {
-                    selected.splice(idx, 1)
-                    button.removeClass('mod-cta')
-                  } else {
-                    selected.push(sound)
-                    button.addClass('mod-cta')
-                  }
-                  this.plugin.saveSettings()
-                  updateDesc()
-                },
-                (_sound, isSelected) => `tick-sound-btn${isSelected ? ' mod-cta' : ''}`
-              )
-            },
-          },
-          {
-            name: 'Single sound',
-            desc: 'Pick a single sound to play on tick.',
-            visible: () =>
-              this.plugin.settings.tickSoundEnabled && !this.plugin.settings.useRandomTickSound,
-            control: {
-              type: 'dropdown',
-              key: 'tickSound',
-              options: soundOptions,
-            },
-          },
-          {
-            name: 'Volume',
-            desc: 'How loud the tick sound plays.',
-            visible: () => this.plugin.settings.tickSoundEnabled,
-            control: {
-              type: 'slider',
-              key: 'tickSoundVolume',
-              min: 1,
-              max: 100,
-              step: 1,
-            },
-          },
-          {
-            name: '',
-            visible: () => this.plugin.settings.tickSoundEnabled,
-            render: (setting) => {
-              setting.setName('Preview')
-              setting.setDesc('Play the current tick sound to test it.')
-              setting.addButton((button) => {
-                button.setIcon('play').setTooltip('Play tick sound')
-                button.onClick(() => {
-                  this.soundManager.playTickSound()
-                })
-              })
-            },
-          },
-        ],
-      },
-      {
-        type: 'group',
-        heading: 'Untick sound',
-        visible: hasSounds,
-        items: [
-          {
-            name: 'Enabled',
-            desc: 'Play a sound when you untick a checkbox.',
-            control: { type: 'toggle', key: 'untickSoundEnabled' },
-          },
-          {
-            name: 'Random',
-            desc: 'Pick from a selection of sounds each time.',
-            visible: () => this.plugin.settings.untickSoundEnabled,
-            control: { type: 'toggle', key: 'useRandomUntickSound' },
-          },
-          {
-            name: 'Sounds',
-            desc: 'Click a sound to add or remove it from the rotation.',
-            visible: () =>
-              this.plugin.settings.untickSoundEnabled && this.plugin.settings.useRandomUntickSound,
-            render: (setting) => {
-              setting.setName('Sounds')
-              const selected = this.plugin.settings.untickSounds
-              const updateDesc = () => {
-                const count = selected.length
-                setting.setDesc(
-                  count > 0
-                    ? `${count} selected: ${selected.join(', ')}`
-                    : 'Click a sound above to add it to the rotation.'
-                )
-              }
-              updateDesc()
-              this.renderSoundList(
-                setting,
-                sounds,
-                selected,
-                'untick-sound-list',
-                (sound, button) => {
-                  const idx = selected.indexOf(sound)
-                  if (idx >= 0) {
-                    selected.splice(idx, 1)
-                    button.removeClass('mod-cta')
-                  } else {
-                    selected.push(sound)
-                    button.addClass('mod-cta')
-                  }
-                  this.plugin.saveSettings()
-                  updateDesc()
-                },
-                (_sound, isSelected) => (isSelected ? 'mod-cta' : '')
-              )
-            },
-          },
-          {
-            name: 'Single sound',
-            desc: 'Pick a single sound to play on untick.',
-            visible: () =>
-              this.plugin.settings.untickSoundEnabled && !this.plugin.settings.useRandomUntickSound,
-            control: {
-              type: 'dropdown',
-              key: 'untickSound',
-              options: soundOptions,
-            },
-          },
-          {
-            name: 'Volume',
-            desc: 'How loud the untick sound plays.',
-            visible: () => this.plugin.settings.untickSoundEnabled,
-            control: {
-              type: 'slider',
-              key: 'untickSoundVolume',
-              min: 1,
-              max: 100,
-              step: 1,
-            },
-          },
-          {
-            name: '',
-            visible: () => this.plugin.settings.untickSoundEnabled,
-            render: (setting) => {
-              setting.setName('Preview')
-              setting.setDesc('Play the current untick sound to test it.')
-              setting.addButton((button) => {
-                button.setIcon('play').setTooltip('Play untick sound')
-                button.onClick(() => {
-                  this.soundManager.playUntickSound()
-                })
-              })
-            },
-          },
-        ],
-      },
+      this.soundGroup('tick', sounds),
+      this.soundGroup('untick', sounds),
       {
         type: 'group',
         heading: 'Sound files',
         items: [
           {
             name: 'Open the sounds folder to add or remove audio files, then reload.',
-            render: (setting) => {
-              setting.addButton((button) => {
-                button.setIcon('folder-open').setTooltip('Open sounds folder')
-                button.onClick(() => this.openSoundsFolder())
-              })
-              setting.addButton((button) => {
-                button.setIcon('refresh-cw').setTooltip('Reload sounds')
-                button.onClick(async () => {
-                  button.setDisabled(true)
-                  button.setIcon('loader')
-                  try {
-                    await this.soundManager.reloadSounds()
-                    this.update()
-                  } catch (err) {
-                    console.error('Failed to reload sounds.', err)
-                  } finally {
-                    button.setDisabled(false)
-                    button.setIcon('refresh-cw')
-                  }
-                })
-              })
+            render: (setting: Setting) => {
+              setting.addButton((button) =>
+                button
+                  .setIcon('folder-open')
+                  .setTooltip('Open sounds folder')
+                  .onClick(() => this.openSoundsFolder())
+              )
+              setting.addButton((button) =>
+                button
+                  .setIcon('refresh-cw')
+                  .setTooltip('Reload sounds')
+                  .onClick(async () => {
+                    button.setDisabled(true)
+                    button.setIcon('loader')
+                    try {
+                      await this.soundManager.reloadSounds()
+                      this.update()
+                    } catch (err) {
+                      console.error('Failed to reload sounds.', err)
+                    } finally {
+                      button.setDisabled(false)
+                      button.setIcon('refresh-cw')
+                    }
+                  })
+              )
             },
           },
         ],
@@ -345,64 +242,17 @@ export class TickTonesSettingsTab extends PluginSettingTab {
   }
 
   public getControlValue(key: string): unknown {
-    if (key === 'tickSoundVolume') {
-      return Math.round(this.plugin.settings.tickSoundVolume * 100)
-    }
-    if (key === 'untickSoundVolume') {
-      return Math.round(this.plugin.settings.untickSoundVolume * 100)
-    }
-    return this.plugin.settings[key as TickTonesSettingKey]
+    const settings = this.plugin.settings as unknown as Record<string, unknown>
+    return key === 'tickSoundVolume' || key === 'untickSoundVolume'
+      ? Math.round(Number(settings[key]) * 100)
+      : settings[key]
   }
 
   public setControlValue(key: string, value: unknown): void {
-    if (key === 'tickSoundVolume') {
-      this.plugin.settings.tickSoundVolume = Number(value) / 100
-    } else if (key === 'untickSoundVolume') {
-      this.plugin.settings.untickSoundVolume = Number(value) / 100
-    } else {
-      const settings = this.plugin.settings as Record<
-        TickTonesSettingKey,
-        TickTonesSettings[TickTonesSettingKey]
-      >
-      settings[key as TickTonesSettingKey] = value as TickTonesSettings[TickTonesSettingKey]
-    }
-
+    const settings = this.plugin.settings as unknown as Record<string, unknown>
+    settings[key] =
+      key === 'tickSoundVolume' || key === 'untickSoundVolume' ? Number(value) / 100 : value
     this.plugin.saveSettings()
-
     this.refreshDomState()
-  }
-
-  private buildSoundOptions(sounds: string[]): Record<string, string> {
-    return Object.fromEntries(sounds.map((s) => [s, s]))
-  }
-
-  private renderSoundList(
-    setting: Setting,
-    sounds: string[],
-    selectedSounds: string[],
-    listClass: string,
-    onToggle: (sound: string, button: HTMLButtonElement) => void,
-    getButtonClass: (sound: string, isSelected: boolean) => string
-  ) {
-    setting.controlEl.empty()
-    const list = setting.controlEl.createDiv(listClass)
-    const selected = new Set(selectedSounds)
-    sounds.forEach((sound) => {
-      const isSelected = selected.has(sound)
-      const button = list.createEl('button', {
-        text: sound,
-        cls: getButtonClass(sound, isSelected),
-      })
-
-      const toggle = () => onToggle(sound, button)
-
-      button.onclick = toggle
-      button.onkeydown = (e: KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          toggle()
-        }
-      }
-    })
   }
 }
