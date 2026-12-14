@@ -1,8 +1,8 @@
-name: 'Close stale issues and PRs'
+name: "Close stale issues and PRs"
 
 on:
   schedule:
-    - cron: '30 1 * * *'
+    - cron: "30 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,11 +23,11 @@ jobs:
           days-before-pr-stale: 30
           days-before-pr-close: 14
 
-          stale-issue-label: 'stale'
-          stale-pr-label: 'stale'
+          stale-issue-label: "stale"
+          stale-pr-label: "stale"
 
-          exempt-issue-labels: 'pinned,important,security'
-          exempt-pr-labels: 'work-in-progress'
+          exempt-issue-labels: "pinned,important,security"
+          exempt-pr-labels: "work-in-progress"
 
           remove-stale-when-updated: true
 
@@ -52,4 +52,4 @@ jobs:
 
           exempt-assignees: false
 
-          only-labels: ''
+          only-labels: ""
