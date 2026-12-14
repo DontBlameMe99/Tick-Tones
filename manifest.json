@@ -1,7 +1,7 @@
 {
   "id": "tick-tones",
   "name": "Tick Tones",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "minAppVersion": "1.15.1",
   "description": "Plays a tone when you tick a checkbox.",
   "author": "DontBlameMe",
