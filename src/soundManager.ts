@@ -1,11 +1,11 @@
 import { Howl } from 'howler'
 import { type App, Notice } from 'obsidian'
 import { SoundLoader } from './soundLoader'
-import type { TickTonesSettings } from './types'
+import { sanitizeVolume, type TickTonesSettings } from './types'
 
 export class SoundManager {
-  soundCache: Record<string, Howl> = {}
-  private loadedSounds: Record<string, string> = {}
+  soundCache: Record<string, Howl> = Object.create(null)
+  private loadedSounds: Record<string, string> = Object.create(null)
   private soundLoader: SoundLoader
 
   constructor(
@@ -18,6 +18,7 @@ export class SoundManager {
 
   async init(): Promise<void> {
     this.loadedSounds = await this.soundLoader.loadSounds()
+    this.disposeCache()
   }
 
   playSound(sound: string, volume: number): void {
@@ -25,7 +26,7 @@ export class SoundManager {
       console.warn('No sounds found.  Aborting.')
       return
     }
-    const soundData = this.loadedSounds[sound]
+    const soundData = Object.hasOwn(this.loadedSounds, sound) ? this.loadedSounds[sound] : undefined
     if (!soundData) {
       console.error(`Sound "${sound}" not found.`)
       return
@@ -35,7 +36,7 @@ export class SoundManager {
       howl = new Howl({ src: [soundData], preload: true })
       this.soundCache[sound] = howl
     }
-    howl.volume(volume)
+    howl.volume(sanitizeVolume(volume, 1))
     howl.play()
   }
 
@@ -55,12 +56,13 @@ export class SoundManager {
     const s = this.settings
     const cap = kind === 'tick' ? 'Tick' : 'Untick'
     if (!s[`${kind}SoundEnabled`]) return
+    if (Object.keys(this.loadedSounds).length === 0) return
     const volume = s[`${kind}SoundVolume`]
     if (!s[`useRandom${cap}Sound`]) {
       this.playSound(s[`${kind}Sound`], volume)
       return
     }
-    const randomSound = this.getRandomSound(s[`${kind}Sounds`])
+    const randomSound = this.getRandomSound(this.playableSounds(s[`${kind}Sounds`]))
     if (randomSound) this.playSound(randomSound, volume)
   }
 
@@ -76,15 +78,26 @@ export class SoundManager {
     return Object.keys(this.loadedSounds)
   }
 
-  public unload(): void {
+  // Settings may name sounds whose files were deleted after selection.
+  // Random playback must only ever pick a sound that is actually loaded.
+  private playableSounds(sounds: string[]): string[] {
+    return sounds.filter((sound) => Object.hasOwn(this.loadedSounds, sound))
+  }
+
+  private disposeCache(): void {
     for (const howl of Object.values(this.soundCache)) {
       howl.unload()
     }
-    this.soundCache = {}
+    this.soundCache = Object.create(null)
   }
 
   public async reloadSounds(): Promise<void> {
     this.loadedSounds = await this.soundLoader.loadSounds()
-    this.unload()
+    this.disposeCache()
+  }
+
+  public unload(): void {
+    this.disposeCache()
+    this.loadedSounds = Object.create(null)
   }
 }

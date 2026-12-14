@@ -17,7 +17,6 @@ for (let arg of process.argv.slice(2)) {
   }
   if (ReleaseTypes.includes(arg)) {
     bump = arg
-    break
   }
 }
 
@@ -29,10 +28,21 @@ if (cmdType === 'version') {
 }
 
 let semver = parse(pkg.version)
-
-if (semver) {
-  semver = semver.inc(bump)
+if (!semver) {
+  console.error(`Invalid version in package.json: ${pkg.version}`)
+  exit(1)
 }
+semver = semver.inc(bump)
+
+// Validate before writing anything, so a bad manifest cannot leave a
+// half-bumped tree (package updated, versions.json entry dropped).
+const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'))
+const { minAppVersion } = manifest
+if (!parse(minAppVersion)) {
+  console.error(`Invalid minAppVersion in manifest.json: ${minAppVersion}`)
+  exit(1)
+}
+const versions = JSON.parse(readFileSync('versions.json', 'utf8'))
 
 if (semver?.toString() !== pkg.version) {
   pkg.version = semver.version
@@ -40,15 +50,12 @@ if (semver?.toString() !== pkg.version) {
   exec('git add package.json')
 }
 
-// read minAppVersion from manifest.json and bump version to target version
-const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'))
-const { minAppVersion } = manifest
+// bump version to target version
 manifest.version = pkg.version
 manifest.description = pkg.description
 writeFileSync('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
 
 // update versions.json with target version and minAppVersion from manifest.json
-const versions = JSON.parse(readFileSync('versions.json', 'utf8'))
 versions[pkg.version] = minAppVersion
 writeFileSync('versions.json', `${JSON.stringify(versions, null, 2)}\n`)
 

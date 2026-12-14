@@ -16,7 +16,12 @@ function parentEl(child: HTMLElement | null): HTMLElement {
 }
 
 function mutation(target: HTMLElement, oldValue: string | null): MutationRecord {
-  return { type: 'attributes', target, oldValue } as unknown as MutationRecord
+  return {
+    type: 'attributes',
+    attributeName: 'data-task',
+    target,
+    oldValue,
+  } as unknown as MutationRecord
 }
 
 describe('handleCheckboxMutation', () => {
@@ -90,10 +95,10 @@ describe('handleCheckboxMutation', () => {
     expect(onCheck).toHaveBeenCalledTimes(1)
   })
 
-  it('first record for a checkbox wins even when it fires nothing', () => {
+  it('a non-transition record does not consume the per-checkbox slot', () => {
     const el = checkboxEl(true)
     handleCheckboxMutation([mutation(el, 'x'), mutation(el, null)], onCheck, onUncheck)
-    expect(onCheck).not.toHaveBeenCalled()
+    expect(onCheck).toHaveBeenCalledTimes(1)
     expect(onUncheck).not.toHaveBeenCalled()
   })
 
