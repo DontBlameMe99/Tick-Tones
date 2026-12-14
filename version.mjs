@@ -50,12 +50,10 @@ if (semver?.toString() !== pkg.version) {
   exec('git add package.json')
 }
 
-// bump version to target version
 manifest.version = pkg.version
 manifest.description = pkg.description
 writeFileSync('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`)
 
-// update versions.json with target version and minAppVersion from manifest.json
 versions[pkg.version] = minAppVersion
 writeFileSync('versions.json', `${JSON.stringify(versions, null, 2)}\n`)
 

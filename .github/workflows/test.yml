@@ -7,7 +7,6 @@ on:
   push: {}
   pull_request: {}
 
-# Prevent duplicate runs on rapid pushes/PRs
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

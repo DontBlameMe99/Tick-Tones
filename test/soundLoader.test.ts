@@ -15,7 +15,6 @@ describe('SoundLoader', () => {
   })
 
   it('returns empty object if assets folder does not exist', async () => {
-    // Turn off console.error
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
 
     adapter.exists.mockResolvedValue(false)
@@ -34,29 +33,26 @@ describe('SoundLoader', () => {
       files: [
         '/plugins/my-plugin/assets/ding.mp3',
         '/plugins/my-plugin/assets/bloop.wav',
-        '/plugins/my-plugin/assets/readme.txt', // unsupported
+        '/plugins/my-plugin/assets/readme.txt',
         '/plugins/my-plugin/assets/sound.ogg',
         '/plugins/my-plugin/assets/my.sound.wav',
       ],
     })
 
-    // Mock readBinary for each file
     adapter.readBinary
-      .mockResolvedValueOnce([100, 105, 110, 103]) // "ding"
-      .mockResolvedValueOnce([98, 108, 111, 111, 112]) // "bloop"
-      .mockResolvedValueOnce([115, 111, 117, 110, 100]) // "sound"
-      .mockResolvedValueOnce([120]) // "x"
+      .mockResolvedValueOnce([100, 105, 110, 103])
+      .mockResolvedValueOnce([98, 108, 111, 111, 112])
+      .mockResolvedValueOnce([115, 111, 117, 110, 100])
+      .mockResolvedValueOnce([120])
 
     const loader = new SoundLoader(app, '/plugins/my-plugin')
     const sounds = await loader.loadSounds()
 
-    // Validate keys and values
     expect(Object.keys(sounds).sort()).toEqual(['bloop', 'ding', 'my.sound', 'sound'])
     expect(sounds.ding).toMatch(/^data:audio\/mpeg;base64,/)
     expect(sounds.bloop).toMatch(/^data:audio\/wav;base64,/)
     expect(sounds.sound).toMatch(/^data:audio\/ogg;base64,/)
 
-    // Validate actual base64 content
     const base64ForDing = Buffer.from('ding', 'binary').toString('base64')
     expect(sounds.ding).toContain(base64ForDing)
   })
@@ -107,7 +103,6 @@ describe('SoundLoader', () => {
   })
 
   it('handles errors gracefully and returns empty object', async () => {
-    // Turn off console.error
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
 
     adapter.exists.mockRejectedValue(new Error('adapter error'))
