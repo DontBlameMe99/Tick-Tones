@@ -61,16 +61,16 @@ download a curated set of sounds directly into your assets folder.
 
 ### Your Own Sounds
 
-1. Place your audio files in the plugin's assets directory:
+1.  Place your audio files in the plugin's assets directory:
 
-       YourVault/.obsidian/plugins/tick-tones/assets/
+        YourVault/.obsidian/plugins/tick-tones/assets/
 
-   You may need to create the `assets` folder if it does not exist. The
-   `.obsidian` folder is hidden by default — enable hidden file viewing in your
-   file browser.
+    You may need to create the `assets` folder if it does not exist. The
+    `.obsidian` folder is hidden by default — enable hidden file viewing in your
+    file browser.
 
-   > `YourVault` is your Obsidian vault root folder, not the Obsidian
-   > application folder.
+    > `YourVault` is your Obsidian vault root folder, not the Obsidian
+    > application folder.
 
 2. Find sounds on sites like
    [Pixabay](https://pixabay.com/sound-effects/search/click/) or

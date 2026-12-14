@@ -177,7 +177,12 @@ describe('invariant: SoundLoader file-name mapping', () => {
   let app: any
 
   beforeEach(() => {
-    adapter = { exists: jest.fn(), list: jest.fn(), readBinary: jest.fn() }
+    adapter = {
+      exists: jest.fn(),
+      list: jest.fn(),
+      readBinary: jest.fn(),
+      stat: jest.fn().mockResolvedValue({ type: 'file', size: 100, mtime: 0 }),
+    }
     app = { vault: { adapter } }
     adapter.exists.mockResolvedValue(true)
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -201,11 +206,12 @@ describe('invariant: SoundLoader file-name mapping', () => {
       .mockResolvedValueOnce(new TextEncoder().encode('dotted').buffer)
       .mockResolvedValueOnce(new TextEncoder().encode('loud').buffer)
       .mockResolvedValueOnce(new TextEncoder().encode('hidden').buffer)
-    const sounds = await new SoundLoader(app, '/plugins/p').loadSounds()
+    const loader = new SoundLoader(app, '/plugins/p')
+    const sounds = await loader.loadSounds()
     expect(Object.keys(sounds).sort()).toEqual(['.mp3', 'LOUD', 'my.sound'])
-    expect(sounds['my.sound']).toContain('audio/mpeg')
-    expect(decode(sounds['my.sound'])).toBe('dotted')
-    expect(decode(sounds.LOUD)).toBe('loud')
+    expect(sounds['my.sound']).toBe('/plugins/p/assets/my.sound.mp3')
+    expect(decode(await loader.loadSoundData(sounds['my.sound']))).toBe('dotted')
+    expect(decode(await loader.loadSoundData(sounds.LOUD))).toBe('loud')
   })
 
   it('same-stem files with different extensions are each reachable', async () => {
@@ -215,11 +221,16 @@ describe('invariant: SoundLoader file-name mapping', () => {
     adapter.readBinary
       .mockResolvedValueOnce(new TextEncoder().encode('mp3data').buffer)
       .mockResolvedValueOnce(new TextEncoder().encode('wavdata').buffer)
-    const sounds = await new SoundLoader(app, '/plugins/p').loadSounds()
+    const loader = new SoundLoader(app, '/plugins/p')
+    const sounds = await loader.loadSounds()
     expect(Object.keys(sounds)).toHaveLength(2)
-    const decoded = Object.values(sounds).map(decode).sort()
+    expect(sounds.ding).toBe('/plugins/p/assets/ding.mp3')
+    const decoded = (
+      await Promise.all(Object.values(sounds).map((path) => loader.loadSoundData(path)))
+    )
+      .map(decode)
+      .sort()
     expect(decoded).toEqual(['mp3data', 'wavdata'])
-    expect(sounds.ding).toContain('audio/mpeg')
   })
 
   it('names colliding with Object.prototype members load and stay distinct', async () => {
@@ -229,24 +240,28 @@ describe('invariant: SoundLoader file-name mapping', () => {
     adapter.readBinary
       .mockResolvedValueOnce(new TextEncoder().encode('proto').buffer)
       .mockResolvedValueOnce(new TextEncoder().encode('tostr').buffer)
-    const sounds = await new SoundLoader(app, '/plugins/p').loadSounds()
+    const loader = new SoundLoader(app, '/plugins/p')
+    const sounds = await loader.loadSounds()
     expect(Object.keys(sounds).sort()).toEqual(['__proto__', 'toString'])
     const protoKey = '__proto__'
     const toStringKey = 'toString'
-    expect(decode(sounds[protoKey])).toBe('proto')
-    expect(decode(sounds[toStringKey])).toBe('tostr')
+    expect(decode(await loader.loadSoundData(sounds[protoKey]))).toBe('proto')
+    expect(decode(await loader.loadSoundData(sounds[toStringKey]))).toBe('tostr')
   })
 
-  it('one unreadable file does not abort the remaining files', async () => {
+  it('one unreadable file does not abort listing or the remaining files', async () => {
     adapter.list.mockResolvedValue({
       files: ['/plugins/p/assets/bad.mp3', '/plugins/p/assets/good.mp3'],
     })
-    adapter.readBinary
-      .mockRejectedValueOnce(new Error('io error'))
-      .mockResolvedValueOnce(new TextEncoder().encode('good').buffer)
-    const sounds = await new SoundLoader(app, '/plugins/p').loadSounds()
-    expect(Object.keys(sounds)).toEqual(['good'])
-    expect(decode(sounds.good)).toBe('good')
+    adapter.readBinary.mockImplementation(async (path: string) => {
+      if (path.includes('bad')) throw new Error('io error')
+      return new TextEncoder().encode('good').buffer
+    })
+    const loader = new SoundLoader(app, '/plugins/p')
+    const sounds = await loader.loadSounds()
+    expect(Object.keys(sounds).sort()).toEqual(['bad', 'good'])
+    await expect(loader.loadSoundData(sounds.bad)).rejects.toThrow('io error')
+    expect(decode(await loader.loadSoundData(sounds.good))).toBe('good')
   })
 
   it('a malformed list entry does not abort the remaining files', async () => {
@@ -264,11 +279,12 @@ describe('invariant: SoundLoader file-name mapping', () => {
     adapter.list.mockResolvedValue({
       files: ['/plugins/p/assets/empty.mp3', '/plugins/p/assets/good.mp3'],
     })
-    adapter.readBinary
-      .mockResolvedValueOnce(new ArrayBuffer(0))
-      .mockResolvedValueOnce(new TextEncoder().encode('good').buffer)
+    adapter.stat
+      .mockResolvedValueOnce({ type: 'file', size: 0, mtime: 0 })
+      .mockResolvedValueOnce({ type: 'file', size: 4, mtime: 0 })
     const sounds = await new SoundLoader(app, '/plugins/p').loadSounds()
     expect(Object.keys(sounds)).toEqual(['good'])
+    expect(adapter.readBinary).not.toHaveBeenCalled()
   })
 })
 
@@ -276,6 +292,7 @@ describe('invariant: SoundManager playback guarantees', () => {
   let app: App
   let mockLoadSounds: jest.Mock
   let loadSoundsSpy: ReturnType<typeof jest.spyOn>
+  let loadSoundDataSpy: ReturnType<typeof jest.spyOn>
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -286,6 +303,9 @@ describe('invariant: SoundManager playback guarantees', () => {
     loadSoundsSpy = jest
       .spyOn(SoundLoader.prototype, 'loadSounds')
       .mockImplementation(mockLoadSounds)
+    loadSoundDataSpy = jest
+      .spyOn(SoundLoader.prototype, 'loadSoundData')
+      .mockImplementation(async (path: string) => path)
     HowlMock.mockClear()
     mockHowlInstance.volume.mockClear()
     mockHowlInstance.play.mockClear()
@@ -294,6 +314,7 @@ describe('invariant: SoundManager playback guarantees', () => {
 
   afterEach(() => {
     loadSoundsSpy.mockRestore()
+    loadSoundDataSpy.mockRestore()
     jest.restoreAllMocks()
   })
 
@@ -310,7 +331,6 @@ describe('invariant: SoundManager playback guarantees', () => {
     }
     const manager = new SoundManager(app, settings, '/fake/path')
     await manager.init()
-    HowlMock.mockClear()
     return manager
   }
 
@@ -336,7 +356,7 @@ describe('invariant: SoundManager playback guarantees', () => {
         { lorem: 'data:audio/mp3;base64,lorem' },
         { tickSoundEnabled: true, useRandomTickSound: true, tickSounds: ['gone', 'lorem'] }
       )
-      manager.playTickSound()
+      await manager.playTickSound()
       expect(HowlMock).toHaveBeenCalledWith({
         src: ['data:audio/mp3;base64,lorem'],
         preload: true,
@@ -358,7 +378,7 @@ describe('invariant: SoundManager playback guarantees', () => {
           untickSounds: ['gone', 'ipsum'],
         }
       )
-      manager.playUntickSound()
+      await manager.playUntickSound()
       expect(HowlMock).toHaveBeenCalledWith({
         src: ['data:audio/wav;base64,ipsum'],
         preload: true,
@@ -370,7 +390,7 @@ describe('invariant: SoundManager playback guarantees', () => {
 
   it('a sound named like an Object.prototype member plays when loaded', async () => {
     const manager = await makeManager({ toString: 'data:audio/mp3;base64,ts' })
-    manager.playSound('toString', 0.5)
+    await manager.playSound('toString', 0.5)
     expect(HowlMock).toHaveBeenCalledWith({ src: ['data:audio/mp3;base64,ts'], preload: true })
     expect(mockHowlInstance.play).toHaveBeenCalledTimes(1)
   })
@@ -404,7 +424,7 @@ describe('invariant: SoundManager playback guarantees', () => {
 
   it('unload clears the Howl cache', async () => {
     const manager = await makeManager({ lorem: 'data:audio/mp3;base64,lorem' })
-    manager.playSound('lorem', 0.4)
+    await manager.playSound('lorem', 0.4)
     manager.unload()
     expect(manager.soundCache).toEqual({})
     expect(mockHowlInstance.unload).toHaveBeenCalledTimes(1)
@@ -420,20 +440,20 @@ describe('invariant: SoundManager playback guarantees', () => {
 
   it('re-init disposes Howls created from the previous sound set', async () => {
     const manager = await makeManager({ lorem: 'data:audio/mp3;base64,one' })
-    manager.playSound('lorem', 0.5)
+    await manager.playSound('lorem', 0.5)
     mockLoadSounds.mockResolvedValue({ lorem: 'data:audio/mp3;base64,two' })
     await manager.init()
     expect(mockHowlInstance.unload).toHaveBeenCalledTimes(1)
-    manager.playSound('lorem', 0.5)
+    await manager.playSound('lorem', 0.5)
     expect(HowlMock).toHaveBeenCalledTimes(2)
     expect(HowlMock.mock.calls[1][0].src).toEqual(['data:audio/mp3;base64,two'])
   })
 
   it('playSound clamps out-of-range and non-finite volumes', async () => {
     const manager = await makeManager({ lorem: 'data:audio/mp3;base64,lorem' })
-    manager.playSound('lorem', 2)
-    manager.playSound('lorem', -1)
-    manager.playSound('lorem', Number.NaN)
+    await manager.playSound('lorem', 2)
+    await manager.playSound('lorem', -1)
+    await manager.playSound('lorem', Number.NaN)
     expect(mockHowlInstance.volume.mock.calls.map((c) => c[0])).toEqual([1, 0, 1])
   })
 

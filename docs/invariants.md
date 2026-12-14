@@ -153,20 +153,25 @@ suite (8 of 8 failed on the base tree) before any fix was written.
   record is now null-prototype and uniqueness checks use `Object.hasOwn`.
 - L5 (PROVED, was VIOLATED). One unreadable file does not abort the rest.
   Base counterexample: the single outer `try/catch` returned only the files
-  read before the first failure. Reads are now isolated per file.
+  read before the first failure. Per-file failures are now isolated: listing
+  isolates metadata failures per file, and content reads happen lazily at
+  first play, where one unreadable file does not affect the others.
 - L6 (PROVED, was VIOLATED). Zero-byte files are not offered as playable
   sounds. Base behavior produced a `data:...;base64,` URI with an empty
-  payload that Howler cannot play. Empty files are now skipped with an error.
+  payload that Howler cannot play. Empty files are now skipped with an error,
+  detected by a per-file `stat` at listing time.
 - L7 (PROVED). The `MIME_TYPES` table is total over the supported set:
   lookup by lowercased basename extension yields the MIME type, and any
   other extension yields `undefined` and is skipped. Tests cover mp3, wav,
   and ogg outputs.
-- L8 (PROVED by tests). Base64 encoding round-trips exactly through the
-  chunked `btoa` path (24 KiB chunks, a multiple of 3, so only the final
-  chunk can carry padding): loader tests decode produced data URIs and
-  compare byte-for-byte with the mocked file contents, including content
-  written through the non-`Buffer` path. The loader wraps the adapter's
-  whole `ArrayBuffer`, so no offset-view case arises in the call path.
+- L8 (PROVED by tests). Base64 encoding round-trips exactly: in the browser
+  it uses `Buffer` when present and otherwise the chunked `btoa` path
+  (24 KiB chunks, a multiple of 3, so only the final chunk can carry
+  padding): loader tests decode data URIs produced on first play by
+  `loadSoundData` and compare byte-for-byte with the mocked file contents,
+  including content written through the non-`Buffer` path. The loader wraps
+  the adapter's whole `ArrayBuffer`, so no offset-view case arises in the
+  call path.
 - L9 (PROVED by existing tests). A missing assets folder or an adapter
   failure yields an empty (now possibly partial, per L5) sound record instead
   of throwing.
@@ -308,16 +313,16 @@ suite (8 of 8 failed on the base tree) before any fix was written.
 - Obsidian renders `data-task` as the trimmed status character, checked iff
   non-empty (M1), updates `checkbox.checked` before observer callbacks run,
   invokes `register` callbacks on unload, and round-trips `loadData` /
-  `saveData` JSON (with writes-configured ordering not guaranteed here
-  beyond call order; rapid consecutive saves are issued in order and each
-  carries the full current settings object).
+  `saveData` JSON (rapid consecutive saves are coalesced by the plugin into
+  one trailing write carrying the full current settings object).
 - The vault adapter's `list` returns the assets folder's files and
   `readBinary` returns the full file bytes.
   `list` is trusted to return the folder's direct files; the loader does
   not recurse into subfolders or verify containment of returned paths.
 - The loader trusts each file's extension for its MIME type and does not
-  sniff content bytes, and it holds every file plus its base64 expansion
-  in memory with no size cap. `Object.hasOwn` (ES2022) is used without a
+  sniff content bytes. Listing holds only file paths; file bytes and their
+  base64 expansion exist only for sounds that have been played, inside
+  Howler's cache. `Object.hasOwn` (ES2022) is used without a
   polyfill, relying on Obsidian's Electron runtime being modern enough.
 - Howler: `Howl.volume()` is per-instance and accepts `[0, 1]` values this
   plugin produces after T1; `unload()` releases the instance's audio.

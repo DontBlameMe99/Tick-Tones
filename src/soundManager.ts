@@ -6,6 +6,9 @@ import { sanitizeVolume, type TickTonesSettings } from './types'
 export class SoundManager {
   soundCache: Record<string, Howl> = Object.create(null)
   private loadedSounds: Record<string, string> = Object.create(null)
+  private soundNames: string[] = []
+  private pendingSounds = new Map<string, Promise<Howl | null>>()
+  private loadGeneration = 0
   private soundLoader: SoundLoader
 
   constructor(
@@ -17,27 +20,90 @@ export class SoundManager {
   }
 
   async init(): Promise<void> {
-    this.loadedSounds = await this.soundLoader.loadSounds()
+    const generation = this.loadGeneration
+    const loaded = await this.soundLoader.loadSounds()
+    if (generation !== this.loadGeneration) return
+    this.installSounds(loaded)
     this.disposeCache()
+    this.warmConfiguredSounds()
   }
 
-  playSound(sound: string, volume: number): void {
-    if (Object.keys(this.loadedSounds).length === 0) {
+  private installSounds(loaded: Record<string, string>): void {
+    this.loadedSounds = Object.assign(Object.create(null), loaded)
+    this.soundNames = Object.keys(this.loadedSounds)
+  }
+
+  playSound(sound: string, volume: number): Promise<void> {
+    if (this.soundNames.length === 0) {
       console.warn('No sounds found.  Aborting.')
-      return
+      return Promise.resolve()
     }
-    const soundData = Object.hasOwn(this.loadedSounds, sound) ? this.loadedSounds[sound] : undefined
-    if (!soundData) {
+    const soundPath = Object.hasOwn(this.loadedSounds, sound) ? this.loadedSounds[sound] : undefined
+    if (!soundPath) {
       console.error(`Sound "${sound}" not found.`)
-      return
+      return Promise.resolve()
     }
-    let howl = this.soundCache[sound]
-    if (!howl) {
-      howl = new Howl({ src: [soundData], preload: true })
-      this.soundCache[sound] = howl
+    const cleanVolume = sanitizeVolume(volume, 1)
+    const cached = this.soundCache[sound]
+    if (cached) {
+      cached.volume(cleanVolume)
+      cached.play()
+      return Promise.resolve()
     }
-    howl.volume(sanitizeVolume(volume, 1))
-    howl.play()
+    return this.ensureHowl(sound, soundPath).then((howl) => {
+      if (howl) {
+        howl.volume(cleanVolume)
+        howl.play()
+      }
+    })
+  }
+
+  private ensureHowl(sound: string, soundPath: string): Promise<Howl | null> {
+    const cached = this.soundCache[sound]
+    if (cached) return Promise.resolve(cached)
+
+    let pending = this.pendingSounds.get(sound)
+    if (pending) return pending
+
+    const generation = this.loadGeneration
+    pending = this.soundLoader
+      .loadSoundData(soundPath)
+      .then((soundData) => {
+        if (generation !== this.loadGeneration) return null
+        this.pendingSounds.delete(sound)
+        const howl = new Howl({ src: [soundData], preload: true })
+        this.soundCache[sound] = howl
+        return howl
+      })
+      .catch((err) => {
+        if (generation !== this.loadGeneration) return null
+        this.pendingSounds.delete(sound)
+        console.error(`Failed to load sound "${sound}".`, err)
+        return null
+      })
+    this.pendingSounds.set(sound, pending)
+    return pending
+  }
+
+  private warmConfiguredSounds(): void {
+    const configured = new Set<string>()
+    if (this.settings.tickSoundEnabled) {
+      if (this.settings.useRandomTickSound) {
+        for (const name of this.playableSounds(this.settings.tickSounds)) configured.add(name)
+      } else if (Object.hasOwn(this.loadedSounds, this.settings.tickSound)) {
+        configured.add(this.settings.tickSound)
+      }
+    }
+    if (this.settings.untickSoundEnabled) {
+      if (this.settings.useRandomUntickSound) {
+        for (const name of this.playableSounds(this.settings.untickSounds)) configured.add(name)
+      } else if (Object.hasOwn(this.loadedSounds, this.settings.untickSound)) {
+        configured.add(this.settings.untickSound)
+      }
+    }
+    for (const name of configured) {
+      void this.ensureHowl(name, this.loadedSounds[name])
+    }
   }
 
   getRandomSound(sounds: string[]): string | null {
@@ -52,39 +118,41 @@ export class SoundManager {
     return sounds[Math.floor(Math.random() * sounds.length)]
   }
 
-  private playFor(kind: 'tick' | 'untick'): void {
-    const s = this.settings
-    const cap = kind === 'tick' ? 'Tick' : 'Untick'
-    if (!s[`${kind}SoundEnabled`]) return
-    if (Object.keys(this.loadedSounds).length === 0) return
-    const volume = s[`${kind}SoundVolume`]
-    if (!s[`useRandom${cap}Sound`]) {
-      this.playSound(s[`${kind}Sound`], volume)
-      return
-    }
-    const randomSound = this.getRandomSound(this.playableSounds(s[`${kind}Sounds`]))
-    if (randomSound) this.playSound(randomSound, volume)
-  }
-
-  public playTickSound(): void {
-    this.playFor('tick')
-  }
-
-  public playUntickSound(): void {
-    this.playFor('untick')
-  }
-
-  public getSounds(): string[] {
-    return Object.keys(this.loadedSounds)
-  }
-
   // Settings may name sounds whose files were deleted after selection.
   // Random playback must only ever pick a sound that is actually loaded.
   private playableSounds(sounds: string[]): string[] {
     return sounds.filter((sound) => Object.hasOwn(this.loadedSounds, sound))
   }
 
+  private playFor(kind: 'tick' | 'untick'): Promise<void> {
+    const s = this.settings
+    const cap = kind === 'tick' ? 'Tick' : 'Untick'
+    if (!s[`${kind}SoundEnabled`]) return Promise.resolve()
+    if (this.soundNames.length === 0) return Promise.resolve()
+    const volume = s[`${kind}SoundVolume`]
+    if (!s[`useRandom${cap}Sound`]) {
+      return this.playSound(s[`${kind}Sound`], volume)
+    }
+    const randomSound = this.getRandomSound(this.playableSounds(s[`${kind}Sounds`]))
+    if (!randomSound) return Promise.resolve()
+    return this.playSound(randomSound, volume)
+  }
+
+  public playTickSound(): Promise<void> {
+    return this.playFor('tick')
+  }
+
+  public playUntickSound(): Promise<void> {
+    return this.playFor('untick')
+  }
+
+  public getSounds(): string[] {
+    return this.soundNames
+  }
+
   private disposeCache(): void {
+    this.loadGeneration++
+    this.pendingSounds.clear()
     for (const howl of Object.values(this.soundCache)) {
       howl.unload()
     }
@@ -92,12 +160,17 @@ export class SoundManager {
   }
 
   public async reloadSounds(): Promise<void> {
-    this.loadedSounds = await this.soundLoader.loadSounds()
+    const generation = this.loadGeneration
+    const loaded = await this.soundLoader.loadSounds()
+    if (generation !== this.loadGeneration) return
+    this.installSounds(loaded)
     this.disposeCache()
+    this.warmConfiguredSounds()
   }
 
   public unload(): void {
     this.disposeCache()
     this.loadedSounds = Object.create(null)
+    this.soundNames = []
   }
 }
