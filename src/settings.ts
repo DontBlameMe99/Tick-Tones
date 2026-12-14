@@ -11,7 +11,7 @@ import {
 } from 'obsidian'
 import type TickTonesSounds from '../main'
 import type { SoundManager } from './soundManager'
-import type { TickTonesSettings } from './types'
+import { DEFAULT_SETTINGS, sanitizeVolume, type TickTonesSettings } from './types'
 
 const SAMPLE_SOUNDS = [
   'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Microsoft_ToDo.wav',
@@ -31,17 +31,16 @@ export class TickTonesSettingsTab extends PluginSettingTab {
     super(app, plugin)
   }
 
-  private openSoundsFolder(): void {
+  private async openSoundsFolder(): Promise<void> {
     const adapter = this.plugin.app.vault.adapter
     if (adapter instanceof FileSystemAdapter) {
       const assetsPath = normalizePath(
         `${adapter.getBasePath()}/${this.plugin.manifest.dir}/assets`
       )
-      this.plugin.app.vault.adapter.mkdir(assetsPath).catch(() => {})
+      await this.plugin.app.vault.adapter.mkdir(assetsPath).catch(() => {})
       require('electron').shell.openPath(assetsPath)
     }
   }
-
   private async downloadSampleSounds(): Promise<void> {
     const adapter = this.plugin.app.vault.adapter
     const assetsPath = normalizePath(`${this.plugin.manifest.dir}/assets`)
@@ -110,12 +109,14 @@ export class TickTonesSettingsTab extends PluginSettingTab {
           render: (setting: Setting) => {
             setting.setName('Sounds')
             const selected = this.plugin.settings[key('Sounds')] as string[]
-            const updateDesc = () =>
+            const updateDesc = () => {
+              const available = selected.filter((sound) => sounds.includes(sound))
               setting.setDesc(
-                selected.length > 0
-                  ? `${selected.length} selected: ${selected.join(', ')}`
+                available.length > 0
+                  ? `${available.length} selected: ${available.join(', ')}`
                   : 'Click a sound above to add it to the rotation.'
               )
+            }
             updateDesc()
             setting.controlEl.empty()
             const list = setting.controlEl.createDiv(`${label}-sound-list`)
@@ -249,9 +250,17 @@ export class TickTonesSettingsTab extends PluginSettingTab {
   }
 
   public setControlValue(key: string, value: unknown): void {
+    if (!Object.hasOwn(DEFAULT_SETTINGS, key)) return
     const settings = this.plugin.settings as unknown as Record<string, unknown>
     settings[key] =
-      key === 'tickSoundVolume' || key === 'untickSoundVolume' ? Number(value) / 100 : value
+      key === 'tickSoundVolume' || key === 'untickSoundVolume'
+        ? sanitizeVolume(
+            Number(value) / 100,
+            key === 'tickSoundVolume'
+              ? DEFAULT_SETTINGS.tickSoundVolume
+              : DEFAULT_SETTINGS.untickSoundVolume
+          )
+        : value
     this.plugin.saveSettings()
     this.refreshDomState()
   }

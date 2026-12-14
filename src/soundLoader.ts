@@ -21,7 +21,9 @@ export class SoundLoader {
   }
 
   public async loadSounds(): Promise<Record<string, string>> {
-    const soundFiles: Record<string, string> = {}
+    // Null prototype: a sound literally named "__proto__" or "toString" must be
+    // an ordinary own key, not prototype machinery.
+    const soundFiles: Record<string, string> = Object.create(null)
     try {
       const assetsExist = await this.vault.adapter.exists(this.assetsPath)
       if (!assetsExist) {
@@ -30,13 +32,26 @@ export class SoundLoader {
       }
       const files = await this.vault.adapter.list(this.assetsPath)
       for (const file of files.files) {
-        const ext = file.slice(file.lastIndexOf('.')).toLowerCase()
-        const mimeType = MIME_TYPES[ext]
-        if (!mimeType) continue
-        const fileName = file.slice(file.lastIndexOf('/') + 1, file.lastIndexOf('.'))
-        const fileData = await this.vault.adapter.readBinary(file)
-        const base64Data = uint8ToBase64(new Uint8Array(fileData))
-        soundFiles[fileName] = `data:${mimeType};base64,${base64Data}`
+        try {
+          const baseName = file.split('/').pop()!
+          const ext = baseName.slice(baseName.lastIndexOf('.')).toLowerCase()
+          const mimeType = MIME_TYPES[ext]
+          if (!mimeType) continue
+          const fileData = await this.vault.adapter.readBinary(file)
+          if (fileData.byteLength === 0) {
+            console.error(`Skipping empty sound file: "${file}"`)
+            continue
+          }
+          const base64Data = uint8ToBase64(new Uint8Array(fileData))
+          // Stem is the basename minus only the final extension, so
+          // "my.sound.mp3" keeps its dot. A same-stem file with another
+          // extension falls back to its full basename so both stay reachable.
+          const stem = baseName.slice(0, baseName.length - ext.length) || baseName
+          soundFiles[uniqueSoundName(stem, baseName, soundFiles)] =
+            `data:${mimeType};base64,${base64Data}`
+        } catch (err) {
+          console.error(`Error loading sound "${file}":`, err)
+        }
       }
     } catch (err) {
       console.error('Error loading sounds:', err)
@@ -45,6 +60,13 @@ export class SoundLoader {
   }
 }
 
+function uniqueSoundName(stem: string, baseName: string, taken: Record<string, string>): string {
+  if (!Object.hasOwn(taken, stem)) return stem
+  if (!Object.hasOwn(taken, baseName)) return baseName
+  let n = 2
+  while (Object.hasOwn(taken, `${stem}-${n}`)) n++
+  return `${stem}-${n}`
+}
 function uint8ToBase64(bytes: Uint8Array): string {
   const parts: string[] = []
   for (let i = 0; i < bytes.length; i += 24 * 1024) {

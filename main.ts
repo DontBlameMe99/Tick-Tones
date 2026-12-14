@@ -2,10 +2,10 @@ import { Plugin } from 'obsidian'
 import { handleCheckboxMutation } from 'src/mutationHandler'
 import { TickTonesSettingsTab } from 'src/settings'
 import { SoundManager } from 'src/soundManager'
-import { DEFAULT_SETTINGS, type TickTonesSettings } from 'src/types'
+import { normalizeSettings, type TickTonesSettings } from 'src/types'
 
 export default class TickTones extends Plugin {
-  settings: TickTonesSettings = DEFAULT_SETTINGS
+  settings: TickTonesSettings = normalizeSettings(undefined)
   private soundManager!: SoundManager
 
   async onload() {
@@ -33,8 +33,13 @@ export default class TickTones extends Plugin {
     this.soundManager?.unload()
   }
 
-  private async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData().catch(() => null))
+  async loadSettings() {
+    try {
+      this.settings = normalizeSettings(await this.loadData())
+    } catch {
+      // Keep the current settings (defaults on first load) rather than
+      // replacing a good in-memory state with defaults on a transient error.
+    }
   }
 
   saveSettings() {
