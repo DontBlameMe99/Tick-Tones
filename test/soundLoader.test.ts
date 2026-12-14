@@ -10,6 +10,7 @@ describe('SoundLoader', () => {
       exists: jest.fn(),
       list: jest.fn(),
       readBinary: jest.fn(),
+      stat: jest.fn().mockResolvedValue({ type: 'file', size: 100, mtime: 0 }),
     }
     app = { vault: { adapter } }
   })
@@ -27,7 +28,7 @@ describe('SoundLoader', () => {
     errorSpy.mockRestore()
   })
 
-  it('loads only supported audio files and encodes as base64', async () => {
+  it('lists only supported audio files by path without reading contents', async () => {
     adapter.exists.mockResolvedValue(true)
     adapter.list.mockResolvedValue({
       files: [
@@ -39,57 +40,54 @@ describe('SoundLoader', () => {
       ],
     })
 
-    adapter.readBinary
-      .mockResolvedValueOnce([100, 105, 110, 103])
-      .mockResolvedValueOnce([98, 108, 111, 111, 112])
-      .mockResolvedValueOnce([115, 111, 117, 110, 100])
-      .mockResolvedValueOnce([120])
-
     const loader = new SoundLoader(app, '/plugins/my-plugin')
     const sounds = await loader.loadSounds()
 
-    expect(Object.keys(sounds).sort()).toEqual(['bloop', 'ding', 'my.sound', 'sound'])
-    expect(sounds.ding).toMatch(/^data:audio\/mpeg;base64,/)
-    expect(sounds.bloop).toMatch(/^data:audio\/wav;base64,/)
-    expect(sounds.sound).toMatch(/^data:audio\/ogg;base64,/)
+    expect(sounds).toEqual({
+      ding: '/plugins/my-plugin/assets/ding.mp3',
+      bloop: '/plugins/my-plugin/assets/bloop.wav',
+      sound: '/plugins/my-plugin/assets/sound.ogg',
+      'my.sound': '/plugins/my-plugin/assets/my.sound.wav',
+    })
+    expect(adapter.readBinary).not.toHaveBeenCalled()
+  })
 
-    const base64ForDing = Buffer.from('ding', 'binary').toString('base64')
-    expect(sounds.ding).toContain(base64ForDing)
+  it('loadSoundData encodes a file as a base64 data URI', async () => {
+    adapter.readBinary.mockResolvedValue([100, 105, 110, 103])
+
+    const loader = new SoundLoader(app, '/plugins/my-plugin')
+    const uri = await loader.loadSoundData('/plugins/my-plugin/assets/ding.mp3')
+
+    expect(adapter.readBinary).toHaveBeenCalledWith('/plugins/my-plugin/assets/ding.mp3')
+    expect(uri).toMatch(/^data:audio\/mpeg;base64,/)
+    expect(uri).toContain(Buffer.from('ding', 'binary').toString('base64'))
   })
 
   it('encodes all 256 byte values exactly', async () => {
-    adapter.exists.mockResolvedValue(true)
-    adapter.list.mockResolvedValue({
-      files: ['/plugins/my-plugin/assets/full.wav'],
-    })
     const allBytes = Array.from({ length: 256 }, (_, i) => i)
     adapter.readBinary.mockResolvedValue(allBytes)
 
     const loader = new SoundLoader(app, '/plugins/my-plugin')
-    const sounds = await loader.loadSounds()
+    const uri = await loader.loadSoundData('/plugins/my-plugin/assets/full.wav')
 
-    const base64 = sounds.full.split(',')[1]
+    const base64 = uri.split(',')[1]
     expect(Array.from(Buffer.from(base64, 'base64'))).toEqual(allBytes)
   })
 
   it('encodes multiple chunks exactly without Buffer', async () => {
-    adapter.exists.mockResolvedValue(true)
-    adapter.list.mockResolvedValue({
-      files: ['/plugins/my-plugin/assets/large.wav'],
-    })
     const bytes = Array.from({ length: 60_000 }, (_, i) => (i * 37) & 0xff)
     adapter.readBinary.mockResolvedValue(bytes)
 
     const loader = new SoundLoader(app, '/plugins/my-plugin')
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Buffer')
-    let sounds!: Record<string, string>
+    let uri!: string
     Object.defineProperty(globalThis, 'Buffer', {
       value: undefined,
       configurable: true,
       writable: true,
     })
     try {
-      sounds = await loader.loadSounds()
+      uri = await loader.loadSoundData('/plugins/my-plugin/assets/large.wav')
     } finally {
       if (descriptor) {
         Object.defineProperty(globalThis, 'Buffer', descriptor)
@@ -98,7 +96,7 @@ describe('SoundLoader', () => {
       }
     }
 
-    const base64 = sounds.large.split(',')[1]
+    const base64 = uri.split(',')[1]
     expect(Array.from(Buffer.from(base64, 'base64'))).toEqual(bytes)
   })
 

@@ -262,6 +262,9 @@ export class TickTonesSettingsTab extends PluginSettingTab {
           )
         : value
     this.plugin.saveSettings()
-    this.refreshDomState()
+    // No setting visibility depends on a volume value, so slider drags skip the DOM refresh.
+    if (key !== 'tickSoundVolume' && key !== 'untickSoundVolume') {
+      this.refreshDomState()
+    }
   }
 }

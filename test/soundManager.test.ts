@@ -24,6 +24,7 @@ describe('SoundManager', () => {
   let soundManager: SoundManagerType
   let mockLoadSounds: jest.Mock
   let loadSoundsSpy: ReturnType<typeof jest.spyOn>
+  let loadSoundDataSpy: ReturnType<typeof jest.spyOn>
   let consoleWarnSpy: ReturnType<typeof jest.spyOn>
   let consoleErrorSpy: ReturnType<typeof jest.spyOn>
 
@@ -40,6 +41,9 @@ describe('SoundManager', () => {
     loadSoundsSpy = jest
       .spyOn(SoundLoader.prototype, 'loadSounds')
       .mockImplementation(mockLoadSounds)
+    loadSoundDataSpy = jest
+      .spyOn(SoundLoader.prototype, 'loadSoundData')
+      .mockImplementation(async (path: string) => `data:audio;base64,${path}`)
 
     soundManager = new SoundManagerClass(app, settings, '/fake/path')
     HowlMock.mockClear()
@@ -50,6 +54,7 @@ describe('SoundManager', () => {
 
   afterEach(() => {
     loadSoundsSpy.mockRestore()
+    loadSoundDataSpy.mockRestore()
     consoleWarnSpy.mockRestore()
     consoleErrorSpy.mockRestore()
   })
@@ -57,8 +62,8 @@ describe('SoundManager', () => {
   describe('playSound', () => {
     beforeEach(async () => {
       mockLoadSounds.mockResolvedValue({
-        lorem: 'data:audio/mp3;base64,lorem',
-        ipsum: 'data:audio/wav;base64,ipsum',
+        lorem: 'lorem.mp3',
+        ipsum: 'ipsum.wav',
       })
       await soundManager.init()
     })
@@ -71,18 +76,21 @@ describe('SoundManager', () => {
       expect(consoleWarnSpy).toHaveBeenCalledWith('No sounds found.  Aborting.')
 
       mockLoadSounds.mockResolvedValue({
-        lorem: 'data:audio/mp3;base64,lorem',
-        ipsum: 'data:audio/wav;base64,ipsum',
+        lorem: 'lorem.mp3',
+        ipsum: 'ipsum.wav',
       })
       await soundManager.init()
       await soundManager.playSound('nonexistent', 0.5)
       expect(consoleErrorSpy).toHaveBeenCalledWith('Sound "nonexistent" not found.')
+
+      await soundManager.playSound('toString', 0.5)
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Sound "toString" not found.')
     })
 
     it('creates the Howl once, reuses it, and applies volume on every play', async () => {
       await soundManager.playSound('lorem', 0.5)
       expect(HowlMock).toHaveBeenCalledWith({
-        src: ['data:audio/mp3;base64,lorem'],
+        src: ['data:audio;base64,lorem.mp3'],
         preload: true,
       })
       await soundManager.playSound('lorem', 0.5)
@@ -95,14 +103,68 @@ describe('SoundManager', () => {
     })
   })
 
+  describe('lazy loading', () => {
+    beforeEach(async () => {
+      mockLoadSounds.mockResolvedValue({ lorem: 'lorem.mp3', ipsum: 'ipsum.wav' })
+      await soundManager.init()
+    })
+
+    it('loads sound data once for concurrent first plays', async () => {
+      await Promise.all([
+        soundManager.playSound('lorem', 0.5),
+        soundManager.playSound('lorem', 0.5),
+      ])
+
+      expect(loadSoundDataSpy).toHaveBeenCalledTimes(1)
+      expect(HowlMock).toHaveBeenCalledTimes(1)
+      expect(mockHowlInstance.play).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not cache or play a sound whose load finishes after reload', async () => {
+      let resolveLoad!: (value: string) => void
+      loadSoundDataSpy.mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveLoad = resolve
+          })
+      )
+
+      const played = soundManager.playSound('lorem', 0.5)
+      mockLoadSounds.mockResolvedValue({ ipsum: 'ipsum.wav' })
+      await soundManager.reloadSounds()
+      resolveLoad('data:audio;base64,lorem.mp3')
+      await played
+
+      expect(HowlMock).not.toHaveBeenCalled()
+      expect(mockHowlInstance.play).not.toHaveBeenCalled()
+    })
+
+    it('warms the configured tick sound in the background at init', async () => {
+      const warmingManager = new SoundManagerClass(
+        app,
+        { ...DEFAULT_SETTINGS, tickSound: 'lorem' },
+        '/fake/path'
+      )
+
+      await warmingManager.init()
+
+      expect(loadSoundDataSpy).toHaveBeenCalledWith('lorem.mp3')
+
+      await warmingManager.playSound('lorem', 0.5)
+
+      expect(loadSoundDataSpy).toHaveBeenCalledTimes(1)
+      expect(mockHowlInstance.play).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('playTickSound and playUntickSound', () => {
     let playSoundSpy: ReturnType<typeof jest.spyOn>
 
     beforeEach(async () => {
       mockLoadSounds.mockResolvedValue({
-        lorem: 'data:audio/mp3;base64,lorem',
-        ipsum: 'data:audio/wav;base64,ipsum',
-        dolor: 'data:audio/wav;base64,dolor',
+        lorem: 'lorem.mp3',
+        ipsum: 'ipsum.wav',
+        dolor: 'dolor.wav',
       })
       await soundManager.init()
       playSoundSpy = jest.spyOn(soundManager as any, 'playSound').mockResolvedValue(undefined)
@@ -192,8 +254,8 @@ describe('SoundManager', () => {
       expect(mockHowlInstance.volume).toHaveBeenCalledTimes(1)
 
       mockLoadSounds.mockResolvedValue({
-        lorem: 'data:audio/mp3;base64,lorem',
-        ipsum: 'data:audio/wav;base64,ipsum',
+        lorem: 'lorem.mp3',
+        ipsum: 'ipsum.wav',
       })
       await soundManager.reloadSounds()
 
@@ -209,8 +271,8 @@ describe('SoundManager', () => {
   describe('unload', () => {
     it('unloads all cached Howl instances', async () => {
       mockLoadSounds.mockResolvedValue({
-        lorem: 'data:audio/mp3;base64,lorem',
-        ipsum: 'data:audio/wav;base64,ipsum',
+        lorem: 'lorem.mp3',
+        ipsum: 'ipsum.wav',
       })
       await soundManager.init()
       await soundManager.playSound('lorem', 0.5)

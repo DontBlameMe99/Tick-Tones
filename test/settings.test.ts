@@ -109,6 +109,7 @@ describe('TickTonesSettingsTab', () => {
     expect(tab.update as jest.Mock).not.toHaveBeenCalled()
     expect(tab.refreshDomState as jest.Mock).toHaveBeenCalled()
 
+    ;(tab.refreshDomState as jest.Mock).mockClear()
     expect(tab.getControlValue('tickSoundVolume')).toBe(60)
     tab.setControlValue('tickSoundVolume', 75)
     expect(plugin.settings.tickSoundVolume).toBeCloseTo(0.75)
@@ -117,6 +118,7 @@ describe('TickTonesSettingsTab', () => {
     tab.setControlValue('untickSoundVolume', 25)
     expect(plugin.settings.untickSoundVolume).toBeCloseTo(0.25)
     expect(plugin.saveSettings).toHaveBeenCalled()
+    expect(tab.refreshDomState as jest.Mock).not.toHaveBeenCalled()
   })
 
   it('renders tick and untick random lists and toggles sounds in each', () => {

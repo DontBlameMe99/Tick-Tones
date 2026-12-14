@@ -7,6 +7,7 @@ import { normalizeSettings, type TickTonesSettings } from 'src/types'
 export default class TickTones extends Plugin {
   settings: TickTonesSettings = normalizeSettings(undefined)
   private soundManager!: SoundManager
+  private saveTimer: ReturnType<typeof setTimeout> | null = null
 
   async onload() {
     await this.loadSettings()
@@ -30,6 +31,7 @@ export default class TickTones extends Plugin {
   }
 
   onunload() {
+    this.flushSettings()
     this.soundManager?.unload()
   }
 
@@ -43,6 +45,21 @@ export default class TickTones extends Plugin {
   }
 
   saveSettings() {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null
+      this.writeSettings()
+    }, 250)
+  }
+
+  private flushSettings(): void {
+    if (!this.saveTimer) return
+    clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    this.writeSettings()
+  }
+
+  private writeSettings(): void {
     this.saveData(this.settings).catch((err) => console.error('Failed to save settings.', err))
   }
 }
