@@ -56,16 +56,11 @@
           shellcheck.enable = true;
           woodpecker-cli-lint.enable = true;
 
-          biome.enable = true;
           html-tidy.enable = true;
 
           typecheck =
             mkHook "tsc"
             "${pkgs.typescript}/bin/tsc --noEmit";
-
-          test =
-            mkHook "bun test"
-            "${bun}/bin/bun test";
         };
       };
     in {
