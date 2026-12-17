@@ -30,7 +30,7 @@ Please delete options that are not relevant, and check the ones that apply.
 - [ ] I have made corresponding changes to the documentation (if applicable)
 - [ ] My changes generate no new warnings or errors
 - [ ] I have added tests that prove my fix is effective or that my feature works
-- [ ] New and existing unit tests pass locally with my changes (run `bun run test` to check)
+- [ ] New and existing unit tests pass locally with my changes (run `bun run test:coverage` to check)
 
 ## Screenshots (if applicable)
 

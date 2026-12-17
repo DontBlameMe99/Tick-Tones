@@ -5,11 +5,13 @@
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc -noEmit && node esbuild.config.mjs production",
+    "build": "bun run typecheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit",
     "version-bump": "node version.mjs bump",
     "lint": "bun x biome check .",
     "lint-fix": "bun x biome check --write .",
-    "test": "bun test"
+    "test": "bun test",
+    "test:coverage": "bun test --coverage"
   },
   "keywords": [
     "obsidian",
