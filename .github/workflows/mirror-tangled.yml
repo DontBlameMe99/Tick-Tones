@@ -4,6 +4,8 @@ on:
   push:
     branches: ["**"]
     tags: ["**"]
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,18 +43,20 @@ jobs:
               "$TANGLED_PDS/xrpc/com.atproto.server.createSession" \
               -H 'Content-Type: application/json' --data-binary @-)
           access=$(printf '%s' "$session" | jq -r '.accessJwt')
-          token=$(curl -fsS -A github-tangled-mirror/1.0 -G \
-            "$TANGLED_PDS/xrpc/com.atproto.server.getServiceAuth" \
-            --data-urlencode "aud=$TANGLED_KNOT_DID" \
-            --data-urlencode 'lxm=org.tangled.git.receivePack' \
-            -H "Authorization: Bearer $access" | jq -r '.token')
-          test -n "$token" && test "$token" != null
+          mint_token() {
+            curl -fsS -A github-tangled-mirror/1.0 -G \
+              "$TANGLED_PDS/xrpc/com.atproto.server.getServiceAuth" \
+              --data-urlencode "aud=$TANGLED_KNOT_DID" \
+              --data-urlencode 'lxm=org.tangled.git.receivePack' \
+              -H "Authorization: Bearer $access" | jq -r '.token'
+          }
 
           cat > "$workdir/askpass" <<'SH'
           #!/bin/sh
           case "$1" in
-            Username*) printf x-access-token ;;
-            *) printf %s "$GITHUB_TOKEN" ;;
+            *github.com*Username*) printf x-access-token ;;
+            *github.com*) printf %s "$GITHUB_TOKEN" ;;
+            *) printf %s "$TANGLED_TOKEN" ;;
           esac
           SH
           chmod +x "$workdir/askpass"
@@ -64,7 +68,10 @@ jobs:
           git -C "$workdir/mirror.git" config --add remote.source.fetch '+refs/tags/*:refs/tags/*'
           git -C "$workdir/mirror.git" fetch --prune source
 
-          git -C "$workdir/mirror.git" -c http.extraHeader="Authorization: Bearer $token" \
+          TANGLED_TOKEN=$(mint_token)
+          test -n "$TANGLED_TOKEN" && test "$TANGLED_TOKEN" != null
+          export TANGLED_TOKEN
+          git -C "$workdir/mirror.git" -c http.extraHeader="Authorization: Bearer $TANGLED_TOKEN" \
             push --force --prune --push-option=skip-ci \
             "$TANGLED_KNOT/$TANGLED_OWNER/$TANGLED_REPO" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
