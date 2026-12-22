@@ -1,0 +1,70 @@
+name: Mirror to Tangled
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-tangled
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TANGLED_OWNER: dontblameme.dontblameme.dev
+      TANGLED_REPO: tick-tones
+      TANGLED_KNOT: https://knot.dontblameme.dev
+      TANGLED_KNOT_DID: did:web:knot.dontblameme.dev
+      TANGLED_PDS: https://pds.dontblameme.dev
+    steps:
+      - name: Mirror branches and tags
+        env:
+          TANGLED_APP_PASSWORD: ${{ secrets.TANGLED_APP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+
+          workdir=$(mktemp -d)
+          trap 'rm -rf "$workdir"' EXIT
+
+          session=$(jq -n --arg pw "$TANGLED_APP_PASSWORD" \
+            '{identifier: "dontblameme.dontblameme.dev", password: $pw}' \
+            | curl -fsS -A github-tangled-mirror/1.0 -X POST \
+              "$TANGLED_PDS/xrpc/com.atproto.server.createSession" \
+              -H 'Content-Type: application/json' --data-binary @-)
+          access=$(printf '%s' "$session" | jq -r '.accessJwt')
+          token=$(curl -fsS -A github-tangled-mirror/1.0 -G \
+            "$TANGLED_PDS/xrpc/com.atproto.server.getServiceAuth" \
+            --data-urlencode "aud=$TANGLED_KNOT_DID" \
+            --data-urlencode 'lxm=org.tangled.git.receivePack' \
+            -H "Authorization: Bearer $access" | jq -r '.token')
+          test -n "$token" && test "$token" != null
+
+          cat > "$workdir/askpass" <<'SH'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf x-access-token ;;
+            *) printf %s "$GITHUB_TOKEN" ;;
+          esac
+          SH
+          chmod +x "$workdir/askpass"
+          export GIT_ASKPASS="$workdir/askpass" GIT_TERMINAL_PROMPT=0
+
+          git init --bare -q "$workdir/mirror.git"
+          git -C "$workdir/mirror.git" remote add source "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$workdir/mirror.git" config --add remote.source.fetch '+refs/heads/*:refs/heads/*'
+          git -C "$workdir/mirror.git" config --add remote.source.fetch '+refs/tags/*:refs/tags/*'
+          git -C "$workdir/mirror.git" fetch --prune source
+
+          git -C "$workdir/mirror.git" -c http.extraHeader="Authorization: Bearer $token" \
+            push --force --prune --push-option=skip-ci \
+            "$TANGLED_KNOT/$TANGLED_OWNER/$TANGLED_REPO" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
