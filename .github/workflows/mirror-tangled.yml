@@ -54,7 +54,7 @@ jobs:
           cat > "$workdir/askpass" <<'SH'
           #!/bin/sh
           case "$1" in
-            *github.com*Username*) printf x-access-token ;;
+            Username*) printf x-access-token ;;
             *github.com*) printf %s "$GITHUB_TOKEN" ;;
             *) printf %s "$TANGLED_TOKEN" ;;
           esac
