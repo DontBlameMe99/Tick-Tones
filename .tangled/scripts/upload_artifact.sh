@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eo pipefail
 if [ "$#" -lt 3 ]; then
   echo "usage: $0 <file> <content-type> <commit-oid> [artifact-name]" >&2
   exit 2

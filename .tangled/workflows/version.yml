@@ -19,7 +19,7 @@ dependencies:
 steps:
   - name: Bump version
     command: |
-      set -euo pipefail
+      set -eo pipefail
       bump="${TANGLED_INPUT_BUMP:-patch}"
       case "$bump" in
         major|premajor|minor|preminor|patch|prepatch|prerelease) ;;
@@ -45,7 +45,7 @@ steps:
       echo "prepared version $version (dry_run=$dry_run)"
   - name: Push version and tag
     command: |
-      set -euo pipefail
+      set -eo pipefail
       version="$(cat .release/version)"
       dry_run="$(cat .release/dry_run)"
       if [ "$dry_run" = "true" ]; then

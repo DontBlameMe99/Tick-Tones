@@ -17,7 +17,7 @@ dependencies:
 steps:
   - name: Resolve tag
     command: |
-      set -euo pipefail
+      set -eo pipefail
       tag="${TANGLED_INPUT_TAG:-${TANGLED_REF_NAME:-}}"
       case "$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')" in
         true|1|yes|on) dry_run=true ;;
@@ -40,7 +40,7 @@ steps:
       echo "building tag $tag (dry_run=$dry_run)"
   - name: Build plugin
     command: |
-      set -euo pipefail
+      set -eo pipefail
       bun install --frozen-lockfile
       bun run build
       test -s main.js
@@ -48,7 +48,7 @@ steps:
       ls -lh main.js manifest.json
   - name: Upload release artifacts
     command: |
-      set -euo pipefail
+      set -eo pipefail
       tag="$(cat .release/tag)"
       dry_run="$(cat .release/dry_run)"
       if [ "$dry_run" = "true" ]; then

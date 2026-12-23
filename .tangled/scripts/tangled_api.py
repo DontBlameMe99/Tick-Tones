@@ -84,22 +84,24 @@ def resolve_ticket(ticket):
     return ticket
 
 
-def get_ticket_record(ticket):
+def get_ticket_record(ticket, access=None):
     uri = resolve_ticket(ticket)
     repo, collection, rkey = parse_at_uri(uri)
     query = urllib.parse.urlencode({"repo": repo, "collection": collection, "rkey": rkey})
-    result = curl("GET", f"{KNOT}/xrpc/com.atproto.repo.getRecord?{query}")
+    token = service_token(access, repo, "com.atproto.repo.getRecord") if access else None
+    result = curl("GET", f"{KNOT}/xrpc/com.atproto.repo.getRecord?{query}", token=token)
     return uri, result["cid"], result["value"]
 
 
 def list_comments(access, repo_did, ticket_uri, marker, owner_did):
     matches = []
     cursor = None
+    list_token = service_token(access, repo_did, "com.atproto.repo.listRecords")
     while True:
         params = {"repo": repo_did, "collection": "org.tangled.feed.comment", "limit": "100"}
         if cursor:
             params["cursor"] = cursor
-        result = curl("GET", f"{KNOT}/xrpc/com.atproto.repo.listRecords?{urllib.parse.urlencode(params)}")
+        result = curl("GET", f"{KNOT}/xrpc/com.atproto.repo.listRecords?{urllib.parse.urlencode(params)}", token=list_token)
         for record in result.get("records", []):
             value = record.get("value", {})
             if value.get("x-tngl-editor") != owner_did:
@@ -131,7 +133,7 @@ def upsert_comment(ticket, body, marker):
     repo_did = REPO_DID
     if not repo_did or not KNOT:
         fail("TANGLED_REPO_REPO_DID and TANGLED_REPO_KNOT are required")
-    ticket_uri, ticket_cid, _ = get_ticket_record(ticket)
+    ticket_uri, ticket_cid, _ = get_ticket_record(ticket, access)
     matches = list_comments(access, repo_did, ticket_uri, marker, owner_did)
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     record = {
@@ -167,7 +169,7 @@ def delete_comments(ticket, marker):
     access, owner_did = login()
     if not REPO_DID or not KNOT:
         fail("TANGLED_REPO_REPO_DID and TANGLED_REPO_KNOT are required")
-    ticket_uri, _, _ = get_ticket_record(ticket)
+    ticket_uri, _, _ = get_ticket_record(ticket, access)
     matches = list_comments(access, REPO_DID, ticket_uri, marker, owner_did)
     for uri, _, _ in matches:
         delete_comment(access, owner_did, uri)
@@ -229,7 +231,10 @@ def main():
         else:
             upsert_comment(args.ticket, read_body(args), args.marker)
     elif args.cmd == "pr-context":
-        _, _, value = get_ticket_record(args.ticket)
+        access = None
+        if APP_PASSWORD:
+            access, _ = login()
+        _, _, value = get_ticket_record(args.ticket, access)
         if args.body_out:
             with open(args.body_out, "w", encoding="utf-8") as stream:
                 stream.write(((value.get("body") or {}).get("text") or ""))

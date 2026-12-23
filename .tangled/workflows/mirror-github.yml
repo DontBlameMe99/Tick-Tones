@@ -20,7 +20,7 @@ dependencies:
 steps:
   - name: Mirror to GitHub
     command: |
-      set -euo pipefail
+      set -eo pipefail
       : "${GITHUB_DEPLOY_KEY:?GITHUB_DEPLOY_KEY secret is missing}"
 
       workdir=$(mktemp -d)
