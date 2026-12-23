@@ -38,8 +38,10 @@ steps:
       git config user.name "DontBlameMe"
       git config user.email "contact@dontblameme.dev"
       git commit -a -m "Bump: $version"
-      git tag -a "$version" -m ""
-      git -c tag.gpgsign=false tag -f latest HEAD
+      prev="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
+      .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/tick-tones "$version" "$prev"
+      git -c tag.gpgsign=false tag -a "$version" -F .release/notes.md
+      git -c tag.gpgsign=false tag -f -a latest -F .release/notes.md
       mkdir -p .release
       printf '%s\n' "$version" > .release/version
       printf '%s\n' "$dry_run" > .release/dry_run

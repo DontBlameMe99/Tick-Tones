@@ -6,6 +6,10 @@ when:
 engine: microvm
 image: nixos
 
+clone:
+  depth: full
+  tags: true
+
 dependencies:
   - git
   - bun
@@ -69,3 +73,11 @@ steps:
       tag="$(cat .release/tag)"
       title="$tag"
       .tangled/scripts/publish_github_release.sh DontBlameMe99/Tick-Tones "$tag" "$title" - main.js manifest.json
+  - name: Prune old Tangled release artifacts
+    command: |
+      set -eo pipefail
+      if [ "$(cat .release/dry_run 2>/dev/null || echo false)" = "true" ]; then
+        echo "dry run: skipping artifact pruning"
+        exit 0
+      fi
+      .tangled/scripts/release_helpers.sh prune
