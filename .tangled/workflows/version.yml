@@ -31,6 +31,13 @@ steps:
         false|0|no|off|"") dry_run=false ;;
         *) echo "invalid dry_run" >&2; exit 1 ;;
       esac
+      branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
+      ref_type="${TANGLED_REF_TYPE:-}"
+      ref_name="${TANGLED_REF_NAME:-}"
+      if [ "$ref_name" != "$branch" ] || { [ -n "$ref_type" ] && [ "$ref_type" != "branch" ]; }; then
+        echo "version bump must run from default branch $branch (got ${ref_type:-unknown} ${ref_name:-unknown})" >&2
+        exit 1
+      fi
       bun install --frozen-lockfile
       bun run version-bump "$bump"
       version="$(node version.mjs)"
@@ -59,7 +66,7 @@ steps:
       goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
-      git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch" "refs/tags/$version"
+      git -c http.extraHeader="Authorization: Bearer $tok" push --atomic "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch" "refs/tags/$version"
       old_latest="$(git ls-remote "$TANGLED_REPO_URL" refs/tags/latest | cut -f1)"
       if [ -n "$old_latest" ]; then
         git -c http.extraHeader="Authorization: Bearer $tok" push \

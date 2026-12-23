@@ -22,21 +22,63 @@ steps:
   - name: Resolve tag
     command: |
       set -eo pipefail
-      tag="${TANGLED_INPUT_TAG:-${TANGLED_REF_NAME:-}}"
       case "$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')" in
         true|1|yes|on) dry_run=true ;;
         false|0|no|off|"") dry_run=false ;;
         *) echo "invalid dry_run" >&2; exit 1 ;;
       esac
-      if [ -z "$tag" ]; then
-        if [ "$dry_run" != "true" ]; then
+      kind="${TANGLED_PIPELINE_KIND:-}"
+      if [ "$kind" = "manual" ]; then
+        is_manual=true
+      elif [ -n "$kind" ]; then
+        is_manual=false
+      elif [ -n "${TANGLED_INPUT_TAG:-}" ] || [ "${TANGLED_REF_TYPE:-}" != "tag" ]; then
+        is_manual=true
+      else
+        is_manual=false
+      fi
+      if [ "$is_manual" = "true" ]; then
+        tag="${TANGLED_INPUT_TAG:-}"
+        if [ -z "$tag" ]; then
+          if [ "$dry_run" != "true" ]; then
+            echo "manual release requires an explicit tag input" >&2
+            exit 1
+          fi
+          tag=manual-dry-run
+        fi
+      else
+        tag="${TANGLED_REF_NAME:-}"
+        if [ -z "$tag" ]; then
           echo "no tag: trigger on a tag or pass tag input" >&2
           exit 1
         fi
-        tag=manual-dry-run
-      elif [ "$dry_run" != "true" ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag^{commit}")" ]; then
-        echo "checked out commit is not tag $tag" >&2
-        exit 1
+      fi
+      if [ "$tag" != "manual-dry-run" ]; then
+        if ! printf '%s\n' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+          echo "invalid release tag '$tag': expected semver without a v prefix" >&2
+          exit 1
+        fi
+        if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+          echo "release tag does not exist: $tag" >&2
+          exit 1
+        fi
+        tag_commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
+        if [ "$is_manual" = "true" ]; then
+          git checkout --detach "$tag_commit"
+        elif [ "$(git rev-parse HEAD)" != "$tag_commit" ]; then
+          echo "checked out commit is not tag $tag" >&2
+          exit 1
+        fi
+        manifest_version="$(jq -r '.version // empty' manifest.json)"
+        package_version="$(jq -r '.version // empty' package.json)"
+        if [ "$manifest_version" != "$tag" ]; then
+          echo "manifest.json version '$manifest_version' does not match tag $tag" >&2
+          exit 1
+        fi
+        if [ "$package_version" != "$tag" ]; then
+          echo "package.json version '$package_version' does not match tag $tag" >&2
+          exit 1
+        fi
       fi
       mkdir -p .release
       printf '%s\n' "$tag" > .release/tag

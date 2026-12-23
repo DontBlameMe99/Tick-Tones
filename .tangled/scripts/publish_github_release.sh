@@ -14,6 +14,36 @@ api="https://api.github.com/repos/$repo"
 auth=(-H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "User-Agent: tangled-ci" -H "Accept: application/vnd.github+json")
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+tag_timeout="${GITHUB_TAG_WAIT_TIMEOUT:-120}"
+tag_interval="${GITHUB_TAG_WAIT_INTERVAL:-3}"
+case "$tag_timeout" in
+  ''|*[!0-9]*|0) echo "invalid GITHUB_TAG_WAIT_TIMEOUT: $tag_timeout" >&2; exit 1 ;;
+esac
+case "$tag_interval" in
+  ''|*[!0-9]*|0) echo "invalid GITHUB_TAG_WAIT_INTERVAL: $tag_interval" >&2; exit 1 ;;
+esac
+encoded_tag="$(jq -rn --arg tag "$tag" '$tag|@uri')"
+deadline=$((SECONDS + tag_timeout))
+while :; do
+  status="$(curl -sS -o "$work/tag-ref.json" -w '%{http_code}' "${auth[@]}" "$api/git/ref/tags/$encoded_tag" || true)"
+  case "$status" in
+    200) break ;;
+    401|403)
+      echo "GitHub API rejected tag lookup for $tag (HTTP $status)" >&2
+      cat "$work/tag-ref.json" >&2
+      exit 1
+      ;;
+    404) ;;
+    *)
+      echo "waiting for GitHub tag $tag (HTTP ${status:-none})" >&2
+      ;;
+  esac
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "timed out after ${tag_timeout}s waiting for GitHub tag $tag" >&2
+    exit 1
+  fi
+  sleep "$tag_interval"
+done
 existing="$(curl -fsS "${auth[@]}" "$api/releases/tags/$tag" 2>/dev/null || true)"
 if [ -n "$existing" ]; then
   release_id="$(printf '%s' "$existing" | jq -r '.id')"
