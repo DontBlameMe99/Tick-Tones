@@ -48,7 +48,6 @@ steps:
       prev="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
       .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/tick-tones "$version" "$prev"
       git -c tag.gpgsign=false tag -a "$version" -F .release/notes.md
-      git -c tag.gpgsign=false tag -f -a latest -F .release/notes.md
       mkdir -p .release
       printf '%s\n' "$version" > .release/version
       printf '%s\n' "$dry_run" > .release/dry_run
@@ -67,10 +66,3 @@ steps:
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
       git -c http.extraHeader="Authorization: Bearer $tok" push --atomic "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch" "refs/tags/$version"
-      old_latest="$(git ls-remote "$TANGLED_REPO_URL" refs/tags/latest | cut -f1)"
-      if [ -n "$old_latest" ]; then
-        git -c http.extraHeader="Authorization: Bearer $tok" push \
-          --force-with-lease="refs/tags/latest:$old_latest" "$TANGLED_REPO_URL" "refs/tags/latest"
-      else
-        git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/latest"
-      fi

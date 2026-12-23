@@ -104,6 +104,16 @@ steps:
       oid="$(git rev-parse HEAD)"
       .tangled/scripts/upload_artifact.sh manifest.json application/json "$oid"
       .tangled/scripts/upload_artifact.sh main.js text/javascript "$oid"
+  - name: Advance latest tag
+    command: |
+      set -eo pipefail
+      dry_run="$(cat .release/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping latest tag update"
+        exit 0
+      fi
+      tag="$(cat .release/tag)"
+      .tangled/scripts/release_helpers.sh latest "$tag" manifest.json main.js
   - name: Publish GitHub release
     command: |
       set -eo pipefail
