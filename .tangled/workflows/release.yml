@@ -25,10 +25,12 @@ steps:
         *) echo "invalid dry_run" >&2; exit 1 ;;
       esac
       if [ -z "$tag" ]; then
-        echo "no tag: trigger on a tag or pass tag input" >&2
-        exit 1
-      fi
-      if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag^{commit}")" ]; then
+        if [ "$dry_run" != "true" ]; then
+          echo "no tag: trigger on a tag or pass tag input" >&2
+          exit 1
+        fi
+        tag=manual-dry-run
+      elif [ "$dry_run" != "true" ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag^{commit}")" ]; then
         echo "checked out commit is not tag $tag" >&2
         exit 1
       fi
