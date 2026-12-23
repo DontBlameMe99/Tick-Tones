@@ -1,0 +1,59 @@
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+
+clone:
+  depth: full
+  tags: true
+
+dependencies:
+  - git
+  - bun
+  - nodejs
+  - curl
+  - jq
+  - unstable#atproto-goat
+
+steps:
+  - name: Bump version
+    command: |
+      set -euo pipefail
+      bump="${TANGLED_INPUT_BUMP:-patch}"
+      case "$bump" in
+        major|premajor|minor|preminor|patch|prepatch|prerelease) ;;
+        *) echo "unsupported bump: $bump" >&2; exit 1 ;;
+      esac
+      dry_run="$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')"
+      case "$dry_run" in
+        true|1|yes|on) dry_run=true ;;
+        false|0|no|off|"") dry_run=false ;;
+        *) echo "invalid dry_run" >&2; exit 1 ;;
+      esac
+      bun install --frozen-lockfile
+      bun run version-bump "$bump"
+      version="$(node version.mjs)"
+      [ -n "$version" ] || { echo "empty version" >&2; exit 1; }
+      git config user.name "DontBlameMe"
+      git config user.email "contact@dontblameme.dev"
+      git commit -a -m "Bump: $version"
+      git tag -a "$version" -m ""
+      mkdir -p .release
+      printf '%s\n' "$version" > .release/version
+      printf '%s\n' "$dry_run" > .release/dry_run
+      echo "prepared version $version (dry_run=$dry_run)"
+  - name: Push version and tag
+    command: |
+      set -euo pipefail
+      version="$(cat .release/version)"
+      dry_run="$(cat .release/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping push of $version"
+        exit 0
+      fi
+      : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+      goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+      tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
+      branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
+      git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch" "refs/tags/$version"

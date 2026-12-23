@@ -1,0 +1,58 @@
+when:
+  - event: push
+    tag: ["**"]
+  - event: manual
+
+engine: microvm
+image: nixos
+
+dependencies:
+  - git
+  - bun
+  - nodejs
+  - curl
+  - jq
+  - unstable#atproto-goat
+
+steps:
+  - name: Resolve tag
+    command: |
+      set -euo pipefail
+      tag="${TANGLED_INPUT_TAG:-${TANGLED_REF_NAME:-}}"
+      case "$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')" in
+        true|1|yes|on) dry_run=true ;;
+        false|0|no|off|"") dry_run=false ;;
+        *) echo "invalid dry_run" >&2; exit 1 ;;
+      esac
+      if [ -z "$tag" ]; then
+        echo "no tag: trigger on a tag or pass tag input" >&2
+        exit 1
+      fi
+      if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag^{commit}")" ]; then
+        echo "checked out commit is not tag $tag" >&2
+        exit 1
+      fi
+      mkdir -p .release
+      printf '%s\n' "$tag" > .release/tag
+      printf '%s\n' "$dry_run" > .release/dry_run
+      echo "building tag $tag (dry_run=$dry_run)"
+  - name: Build plugin
+    command: |
+      set -euo pipefail
+      bun install --frozen-lockfile
+      bun run build
+      test -s main.js
+      test -s manifest.json
+      ls -lh main.js manifest.json
+  - name: Upload release artifacts
+    command: |
+      set -euo pipefail
+      tag="$(cat .release/tag)"
+      dry_run="$(cat .release/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping artifact upload for $tag"
+        exit 0
+      fi
+      oid="$(git rev-parse HEAD)"
+      .tangled/scripts/upload_artifact.sh manifest.json application/json "$oid"
+      .tangled/scripts/upload_artifact.sh main.js text/javascript "$oid"

@@ -1,0 +1,24 @@
+when:
+  - event: ["push", "pull_request"]
+    branch: ["**"]
+  - event: push
+    tag: ["**"]
+  - event: manual
+
+engine: microvm
+image: nixos
+
+dependencies:
+  - git
+  - bun
+  - nodejs
+
+steps:
+  - name: Install dependencies
+    command: bun install --frozen-lockfile
+  - name: Lint
+    command: bun run lint
+  - name: Test
+    command: bun run test:coverage
+  - name: Typecheck and build
+    command: bun run build
