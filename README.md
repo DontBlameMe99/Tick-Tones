@@ -1,8 +1,8 @@
 # Checkbox Tick Tones for Obsidian
 
-[![Stars](https://img.shields.io/github/stars/DontBlameMeDev/Tick-Tones?style=for-the-badge&labelColor=%231e1e2e&color=%23f9e2af)](https://github.com/DontBlameMeDev/Tick-Tones/stargazers)
-[![Forks](https://img.shields.io/github/forks/DontBlameMeDev/Tick-Tones?style=for-the-badge&labelColor=%231e1e2e&color=%2394e2d5)](https://github.com/DontBlameMeDev/Tick-Tones/network/members)
-[![Latest Version](https://img.shields.io/github/v/release/DontBlameMeDev/Tick-Tones?include_prereleases&display_name=tag&style=for-the-badge&label=Version&labelColor=%231e1e2e&color=%23cba6f7)](https://github.com/DontBlameMeDev/Tick-Tones/releases)
+[![Stars](https://img.shields.io/github/stars/DontBlameMeDev/Tick-Tones?style=for-the-badge&labelColor=%231e1e2e&color=%23f9e2af)](https://tangled.org/dontblameme.dontblameme.dev/tick-tones)
+[![Forks](https://img.shields.io/github/forks/DontBlameMeDev/Tick-Tones?style=for-the-badge&labelColor=%231e1e2e&color=%2394e2d5)](https://tangled.org/dontblameme.dontblameme.dev/tick-tones)
+[![Latest Version](https://img.shields.io/github/v/release/DontBlameMeDev/Tick-Tones?include_prereleases&display_name=tag&style=for-the-badge&label=Version&labelColor=%231e1e2e&color=%23cba6f7)](https://tangled.org/dontblameme.dontblameme.dev/tick-tones/tags)
 [![License](https://img.shields.io/github/license/DontBlameMeDev/Tick-Tones?style=for-the-badge&labelColor=%231e1e2e&color=%23f38ba8)](LICENSE)
 
 Bring your checklists to life. Tick Tones plays a sound whenever you check or
@@ -31,10 +31,10 @@ sounds, volume control, and a variety of audio formats.
 4. Search for **Tick Tones**.
 5. Click **Install**, then **Enable**.
 
-### From GitHub
+### From Tangled
 
 1. Download the
-   [latest release](https://github.com/DontBlameMeDev/Tick-Tones/releases/latest).
+   [latest release](https://tangled.org/dontblameme.dontblameme.dev/tick-tones/tags/latest).
 2. Extract the zip file.
 3. Move the extracted folder to your vault's plugin directory at
    `.obsidian/plugins/`.

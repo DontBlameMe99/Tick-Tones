@@ -21,11 +21,11 @@
   "license": "GPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/DontBlameMeDev/Tick-Tones.git"
+    "url": "git+https://knot.dontblameme.dev/dontblameme.dontblameme.dev/tick-tones.git"
   },
-  "homepage": "https://github.com/DontBlameMeDev/Tick-Tones#readme",
+  "homepage": "https://tangled.org/dontblameme.dontblameme.dev/tick-tones",
   "bugs": {
-    "url": "https://github.com/DontBlameMeDev/Tick-Tones/issues"
+    "url": "https://tangled.org/dontblameme.dontblameme.dev/tick-tones/issues"
   },
   "packageManager": "bun@1.4.5",
   "devDependencies": {
