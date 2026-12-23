@@ -58,3 +58,14 @@ steps:
       oid="$(git rev-parse HEAD)"
       .tangled/scripts/upload_artifact.sh manifest.json application/json "$oid"
       .tangled/scripts/upload_artifact.sh main.js text/javascript "$oid"
+  - name: Publish GitHub release
+    command: |
+      set -eo pipefail
+      dry_run="$(cat .release/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping GitHub release"
+        exit 0
+      fi
+      tag="$(cat .release/tag)"
+      title="$tag"
+      .tangled/scripts/publish_github_release.sh DontBlameMe99/Tick-Tones "$tag" "$title" - main.js manifest.json
