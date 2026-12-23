@@ -1,0 +1,42 @@
+# Mirror pushes from Tangled to the GitHub repository.
+# The deploy key is stored in the GITHUB_DEPLOY_KEY repository secret.
+
+when:
+  - event: push
+    branch: ["**"]
+    tag: ["**"]
+  - event: manual
+
+engine: microvm
+image: nixos
+
+clone:
+  skip: true
+
+dependencies:
+  - git
+  - openssh
+
+steps:
+  - name: Mirror to GitHub
+    command: |
+      set -euo pipefail
+      : "${GITHUB_DEPLOY_KEY:?GITHUB_DEPLOY_KEY secret is missing}"
+
+      workdir=$(mktemp -d)
+      trap 'rm -rf "$workdir"' EXIT
+
+      install -d -m 700 "$HOME/.ssh"
+      printf '%s\n' "$GITHUB_DEPLOY_KEY" > "$workdir/github_key"
+      chmod 600 "$workdir/github_key"
+      ssh-keyscan -t ed25519,rsa github.com > "$workdir/known_hosts" 2>/dev/null
+
+      export GIT_SSH_COMMAND="ssh -i '$workdir/github_key' -o IdentitiesOnly=yes -o UserKnownHostsFile='$workdir/known_hosts' -o StrictHostKeyChecking=yes"
+
+      git init --bare "$workdir/mirror.git"
+      git -C "$workdir/mirror.git" remote add source "$TANGLED_REPO_URL"
+      git -C "$workdir/mirror.git" config --add remote.source.fetch "+refs/heads/*:refs/heads/*"
+      git -C "$workdir/mirror.git" config --add remote.source.fetch "+refs/tags/*:refs/tags/*"
+      git -C "$workdir/mirror.git" fetch --prune source
+      git -C "$workdir/mirror.git" remote add dest "ssh://git@github.com/DontBlameMe99/Tick-Tones.git"
+      git -C "$workdir/mirror.git" push --force --prune dest "refs/heads/*:refs/heads/*" "refs/tags/*:refs/tags/*"
