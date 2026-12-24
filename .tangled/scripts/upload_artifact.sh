@@ -11,7 +11,7 @@ name="${4:-$(basename "$file")}"
 : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
 : "${TANGLED_REPO_REPO_DID:?TANGLED_REPO_REPO_DID is missing}"
 : "${TANGLED_REPO_KNOT:?TANGLED_REPO_KNOT is missing}"
-goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
 token() { goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm "$1"; }
 xrpc="https://$TANGLED_REPO_KNOT/xrpc"
 blob="$(curl -fsS "$xrpc/com.atproto.repo.uploadBlob" \

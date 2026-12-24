@@ -119,7 +119,7 @@ prune_artifacts() {
     return 0
   fi
   : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-  goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+  goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
   token="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm com.atproto.repo.deleteRecord)"
   while IFS=$'\t' read -r rkey oid name size; do
     payload="$(jq -n --arg repo "$TANGLED_REPO_REPO_DID" --arg rkey "$rkey" \
@@ -199,7 +199,7 @@ advance_latest() {
   fi
   git -c tag.gpgsign=false tag -f latest "$tag_commit" >/dev/null
   : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-  goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+  goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
   tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
   if [ -n "$old_latest" ]; then
     git -c http.extraHeader="Authorization: Bearer $tok" push \
