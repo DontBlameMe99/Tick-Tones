@@ -3,7 +3,7 @@
 
 when:
   - event: push
-    branch: ["**"]
+    branch: ["main"]
     tag: ["**"]
   - event: manual
 
@@ -35,8 +35,8 @@ steps:
 
       git init --bare "$workdir/mirror.git"
       git -C "$workdir/mirror.git" remote add source "$TANGLED_REPO_URL"
-      git -C "$workdir/mirror.git" config --add remote.source.fetch "+refs/heads/*:refs/heads/*"
+      git -C "$workdir/mirror.git" config --replace-all remote.source.fetch "+refs/heads/main:refs/heads/main"
       git -C "$workdir/mirror.git" config --add remote.source.fetch "+refs/tags/*:refs/tags/*"
       git -C "$workdir/mirror.git" fetch --prune source
       git -C "$workdir/mirror.git" remote add dest "ssh://git@github.com/DontBlameMe99/Tick-Tones.git"
-      git -C "$workdir/mirror.git" push --force --prune dest "refs/heads/*:refs/heads/*" "refs/tags/*:refs/tags/*"
+      git -C "$workdir/mirror.git" push --force --prune dest "refs/heads/main:refs/heads/main" "refs/tags/*:refs/tags/*"
