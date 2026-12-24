@@ -14,8 +14,8 @@ import type { SoundManager } from './soundManager'
 import { DEFAULT_SETTINGS, sanitizeVolume, type TickTonesSettings } from './types'
 
 const SAMPLE_SOUNDS = [
-  'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Microsoft_ToDo.wav',
-  'https://raw.githubusercontent.com/DontBlameMeDev/Tick-Tones/main/assets/Task_Completed.wav',
+  'https://raw.githubusercontent.com/DontBlameMe99/Tick-Tones/main/assets/Microsoft_ToDo.wav',
+  'https://raw.githubusercontent.com/DontBlameMe99/Tick-Tones/main/assets/Task_Completed.wav',
 ]
 const sampleName = (url: string) => url.split('/').pop()!
 
@@ -193,10 +193,11 @@ export class TickTonesSettingsTab extends PluginSettingTab {
           this.buttonItem(
             {
               name: 'New to Tick Tones?',
-              desc: 'Head over to GitHub for guides and examples.',
+              desc: 'Head over to Tangled for guides and examples.',
               icon: 'external-link',
-              tooltip: 'Open GitHub',
-              onClick: () => window.open('https://github.com/DontBlameMeDev/Tick-Tones'),
+              tooltip: 'Open Tangled',
+              onClick: () =>
+                window.open('https://tangled.org/dontblameme.dontblameme.dev/tick-tones'),
             },
             'New to Tick Tones?'
           ),

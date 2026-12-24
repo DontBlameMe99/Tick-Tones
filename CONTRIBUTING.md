@@ -5,11 +5,11 @@ Thank you for considering contributing to Tick-Tones\! We welcome all contributi
 ## How to Contribute
 
 1. **Fork the repository**\
-   Click the "Fork" button at the top right of this page to create your own copy.
+   Click the "Fork" button on the repository page to create your own copy.
 
 2.  **Clone your fork**
-    
-        git clone https://github.com/DontBlameMeDev/Tick-Tones.git
+
+        git clone https://knot.dontblameme.dev/dontblameme.dontblameme.dev/tick-tones.git
     cd Tick-Tones
 
 3.  **Create a branch for your feature or fix**
@@ -20,7 +20,7 @@ Thank you for considering contributing to Tick-Tones\! We welcome all contributi
    Write clear, concise code and update/add tests as needed.
 
 5.  **Commit your changes**
-    
+
         git add .
     git commit -m "Describe your changes here"
 
@@ -29,8 +29,8 @@ Thank you for considering contributing to Tick-Tones\! We welcome all contributi
         git push origin my-feature-branch
 
 7. **Create a pull request**\
-   Go to the repository on GitHub and click "New pull request".\
-   Fill out the PR template and provide details about your changes.
+   Go to the repository on Tangled and open a new pull request.\
+   Provide details about your changes.
 
 ## Guidelines
 
