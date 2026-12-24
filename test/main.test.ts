@@ -12,10 +12,15 @@ describe('TickTones.saveSettings', () => {
   let saveData: jest.Mock
 
   beforeEach(() => {
+    jest.useFakeTimers()
     plugin = new TickTones({} as any, {} as any)
     plugin.settings = { ...DEFAULT_SETTINGS }
     saveData = jest.fn(async () => undefined)
     ;(plugin as any).saveData = saveData
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
   })
 
   it('coalesces rapid saves into one write', async () => {
@@ -26,7 +31,7 @@ describe('TickTones.saveSettings', () => {
 
     expect(saveData).not.toHaveBeenCalled()
 
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    jest.advanceTimersByTime(250)
 
     expect(saveData).toHaveBeenCalledTimes(1)
     expect(saveData.mock.calls[0][0].tickSoundVolume).toBeCloseTo(0.199)
@@ -56,7 +61,7 @@ describe('TickTones.saveSettings', () => {
 
     expect(saveData).toHaveBeenCalledTimes(1)
 
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    jest.advanceTimersByTime(250)
 
     expect(saveData).toHaveBeenCalledTimes(1)
   })

@@ -3,13 +3,13 @@ import {
   FileSystemAdapter,
   Notice,
   normalizePath,
+  type Plugin,
   PluginSettingTab,
   requestUrl,
   type Setting,
   type SettingDefinitionItem,
   type SettingDefinitionRender,
 } from 'obsidian'
-import type TickTonesSounds from '../main'
 import type { SoundManager } from './soundManager'
 import { DEFAULT_SETTINGS, sanitizeVolume, type TickTonesSettings } from './types'
 
@@ -22,10 +22,15 @@ const sampleName = (url: string) => url.split('/').pop()!
 type Key = keyof TickTonesSettings
 type ButtonSpec = { name: string; desc: string; icon: string; tooltip: string; onClick: () => void }
 
+interface SettingsPlugin extends Plugin {
+  settings: TickTonesSettings
+  saveSettings(): void
+}
+
 export class TickTonesSettingsTab extends PluginSettingTab {
   constructor(
     app: App,
-    private plugin: TickTonesSounds,
+    private plugin: SettingsPlugin,
     private soundManager: SoundManager
   ) {
     super(app, plugin)

@@ -6,7 +6,6 @@ import { sanitizeVolume, type TickTonesSettings } from './types'
 export class SoundManager {
   soundCache: Record<string, Howl> = Object.create(null)
   private loadedSounds: Record<string, string> = Object.create(null)
-  private soundNames: string[] = []
   private pendingSounds = new Map<string, Promise<Howl | null>>()
   private loadGeneration = 0
   private soundLoader: SoundLoader
@@ -30,11 +29,10 @@ export class SoundManager {
 
   private installSounds(loaded: Record<string, string>): void {
     this.loadedSounds = Object.assign(Object.create(null), loaded)
-    this.soundNames = Object.keys(this.loadedSounds)
   }
 
   playSound(sound: string, volume: number): Promise<void> {
-    if (this.soundNames.length === 0) {
+    if (Object.keys(this.loadedSounds).length === 0) {
       console.warn('No sounds found.  Aborting.')
       return Promise.resolve()
     }
@@ -128,7 +126,7 @@ export class SoundManager {
     const s = this.settings
     const cap = kind === 'tick' ? 'Tick' : 'Untick'
     if (!s[`${kind}SoundEnabled`]) return Promise.resolve()
-    if (this.soundNames.length === 0) return Promise.resolve()
+    if (Object.keys(this.loadedSounds).length === 0) return Promise.resolve()
     const volume = s[`${kind}SoundVolume`]
     if (!s[`useRandom${cap}Sound`]) {
       return this.playSound(s[`${kind}Sound`], volume)
@@ -147,7 +145,7 @@ export class SoundManager {
   }
 
   public getSounds(): string[] {
-    return this.soundNames
+    return Object.keys(this.loadedSounds)
   }
 
   private disposeCache(): void {
@@ -171,6 +169,5 @@ export class SoundManager {
   public unload(): void {
     this.disposeCache()
     this.loadedSounds = Object.create(null)
-    this.soundNames = []
   }
 }

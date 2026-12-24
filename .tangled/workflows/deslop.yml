@@ -1,0 +1,75 @@
+# Run deslop-please on pull requests and pushes to main.
+# The deslop check itself needs no secrets. PR comment posting uses
+# TANGLED_APP_PASSWORD and is skipped when the secret is unavailable.
+
+when:
+  - event: pull_request
+    branch: ["**"]
+    types: [opened, reopened, synchronize]
+  - event: push
+    branch: ["main"]
+  - event: manual
+
+engine: microvm
+image: nixos
+
+dependencies:
+  - git
+  - python3
+  - curl
+  - gnutar
+  - gzip
+  - cacert
+
+steps:
+  - name: Check code structure with deslop-please
+    command: |
+      set -eo pipefail
+      work="$(mktemp -d)"
+      trap 'rm -rf "$work"' EXIT
+
+      curl -fsSL -o "$work/install.sh" \
+        https://raw.githubusercontent.com/deterministic-machines/deslop-please/v0.3.0/install.sh
+      DESLOP_PLEASE_VERSION=0.3.0 DESLOP_PLEASE_INSTALL_DIR="$work/bin" \
+        sh "$work/install.sh"
+
+      export CARGO_TERM_COLOR=never
+      set +e
+      "$work/bin/deslop-please" > "$work/report.txt" 2>&1
+      status=$?
+      set -e
+      cat "$work/report.txt"
+
+      if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+        exit "$status"
+      fi
+
+      if [ "${TANGLED_PIPELINE_KIND:-}" = "pull_request" ]; then
+        if [ -z "${TANGLED_APP_PASSWORD:-}" ]; then
+          echo "TANGLED_APP_PASSWORD unavailable; skipping deslop-please comment"
+        else
+          marker='<!-- deslop-please -->'
+          {
+            printf '### deslop-please\n\n```text\n'
+            cat "$work/report.txt"
+            printf '```\n\n'
+            if [ "$status" -eq 0 ]; then
+              printf 'No sloppy code structure found.\n'
+            else
+              cat <<'EOF'
+      Run [`deslop-please`](https://github.com/deterministic-machines/deslop-please) to check for sloppy code structure.
+      Errors flagged by `deslop-please` must be fixed from first principles, don't do mechanical moves to hide them.
+      - `module-cycle` & `tangle`: what is the intended layer of abstraction? Which module should be at which layer?
+      - `field-leak` & `shallow-module`: Why do we have these fields/functions at all? What are the patterns of use? Can they be hidden behind a narrow interface? Don't fix each leak one at a time, fix them holistically.
+      - `time-in-test`: what is the test waiting for? Wait for that itself, or pass the clock in and let the test set it.
+      - Draw a diagram to help the user understand the before and proposed after structure.
+      EOF
+            fi
+            printf '\n%s\n' "$marker"
+          } > "$work/comment.md"
+          python3 .tangled/scripts/tangled_api.py comment \
+            --marker "$marker" --body-file "$work/comment.md"
+        fi
+      fi
+
+      exit "$status"
