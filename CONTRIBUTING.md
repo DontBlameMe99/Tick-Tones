@@ -8,7 +8,7 @@ Thank you for considering contributing to Tick-Tones\! We welcome all contributi
    Click the "Fork" button on the repository page to create your own copy.
 
 2.  **Clone your fork**
-
+    
         git clone https://knot.dontblameme.dev/dontblameme.dontblameme.dev/tick-tones.git
     cd Tick-Tones
 
@@ -20,7 +20,7 @@ Thank you for considering contributing to Tick-Tones\! We welcome all contributi
    Write clear, concise code and update/add tests as needed.
 
 5.  **Commit your changes**
-
+    
         git add .
     git commit -m "Describe your changes here"
 
