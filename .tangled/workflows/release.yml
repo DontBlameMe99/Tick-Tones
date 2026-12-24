@@ -1,6 +1,9 @@
+# Create a release from a manual trigger.
+# Inputs (passed with `tangled pipeline trigger -i KEY=VALUE`):
+#   bump: patch, minor, or major (default: patch)
+#   dry_run: true or false, case-insensitive; true bumps/builds without committing, tagging, pushing, uploading, or publishing (default: false)
+
 when:
-  - event: push
-    tag: ["*.*.*"]
   - event: manual
 
 engine: microvm
@@ -19,71 +22,49 @@ dependencies:
   - unstable#atproto-goat
 
 steps:
-  - name: Resolve tag
+  - name: Bump version
     command: |
       set -eo pipefail
-      case "$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')" in
+      branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
+      ref_type="${TANGLED_REF_TYPE:-}"
+      ref_name="${TANGLED_REF_NAME:-}"
+      if [ "$ref_name" != "$branch" ] || { [ -n "$ref_type" ] && [ "$ref_type" != "branch" ]; }; then
+        echo "release must run from default branch $branch (got ${ref_type:-unknown} ${ref_name:-unknown})" >&2
+        exit 1
+      fi
+      bump="${TANGLED_INPUT_BUMP:-patch}"
+      case "$bump" in
+        major|premajor|minor|preminor|patch|prepatch|prerelease) ;;
+        *) echo "unsupported bump: $bump" >&2; exit 1 ;;
+      esac
+      dry_run="$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')"
+      case "$dry_run" in
         true|1|yes|on) dry_run=true ;;
         false|0|no|off|"") dry_run=false ;;
         *) echo "invalid dry_run" >&2; exit 1 ;;
       esac
-      kind="${TANGLED_PIPELINE_KIND:-}"
-      if [ "$kind" = "manual" ]; then
-        is_manual=true
-      elif [ -n "$kind" ]; then
-        is_manual=false
-      elif [ -n "${TANGLED_INPUT_TAG:-}" ] || [ "${TANGLED_REF_TYPE:-}" != "tag" ]; then
-        is_manual=true
-      else
-        is_manual=false
-      fi
-      if [ "$is_manual" = "true" ]; then
-        tag="${TANGLED_INPUT_TAG:-}"
-        if [ -z "$tag" ]; then
-          if [ "$dry_run" != "true" ]; then
-            echo "manual release requires an explicit tag input" >&2
-            exit 1
-          fi
-          tag=manual-dry-run
-        fi
-      else
-        tag="${TANGLED_REF_NAME:-}"
-        if [ -z "$tag" ]; then
-          echo "no tag: trigger on a tag or pass tag input" >&2
-          exit 1
-        fi
-      fi
-      if [ "$tag" != "manual-dry-run" ]; then
-        if ! printf '%s\n' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
-          echo "invalid release tag '$tag': expected semver without a v prefix" >&2
-          exit 1
-        fi
-        if ! git show-ref --verify --quiet "refs/tags/$tag"; then
-          echo "release tag does not exist: $tag" >&2
-          exit 1
-        fi
-        tag_commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
-        if [ "$is_manual" = "true" ]; then
-          git checkout --detach "$tag_commit"
-        elif [ "$(git rev-parse HEAD)" != "$tag_commit" ]; then
-          echo "checked out commit is not tag $tag" >&2
-          exit 1
-        fi
-        manifest_version="$(jq -r '.version // empty' manifest.json)"
-        package_version="$(jq -r '.version // empty' package.json)"
-        if [ "$manifest_version" != "$tag" ]; then
-          echo "manifest.json version '$manifest_version' does not match tag $tag" >&2
-          exit 1
-        fi
-        if [ "$package_version" != "$tag" ]; then
-          echo "package.json version '$package_version' does not match tag $tag" >&2
-          exit 1
-        fi
-      fi
+      bun install --frozen-lockfile
+      bun run version-bump "$bump"
+      version="$(node version.mjs)"
+      [ -n "$version" ] || { echo "empty version" >&2; exit 1; }
+      prev="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
+      .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/tick-tones "$version" "$prev"
       mkdir -p .release
-      printf '%s\n' "$tag" > .release/tag
+      printf '%s\n' "$version" > .release/version
       printf '%s\n' "$dry_run" > .release/dry_run
-      echo "building tag $tag (dry_run=$dry_run)"
+      if git show-ref --verify --quiet "refs/tags/$version"; then
+        echo "release tag already exists: $version" >&2
+        exit 1
+      fi
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping commit and tag for $version"
+        exit 0
+      fi
+      git config user.name "DontBlameMe"
+      git config user.email "contact@dontblameme.dev"
+      git commit -a -m "Bump: $version"
+      git -c tag.gpgsign=false tag -a "$version" -F .release/notes.md
+      echo "prepared version $version (dry_run=$dry_run)"
   - name: Build plugin
     command: |
       set -eo pipefail
@@ -92,10 +73,24 @@ steps:
       test -s main.js
       test -s manifest.json
       ls -lh main.js manifest.json
+  - name: Push version and tag
+    command: |
+      set -eo pipefail
+      version="$(cat .release/version)"
+      dry_run="$(cat .release/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping push of $version"
+        exit 0
+      fi
+      : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+      goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+      tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
+      branch="${TANGLED_REPO_DEFAULT_BRANCH:-main}"
+      git -c http.extraHeader="Authorization: Bearer $tok" push --atomic "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch" "refs/tags/$version"
   - name: Upload release artifacts
     command: |
       set -eo pipefail
-      tag="$(cat .release/tag)"
+      tag="$(cat .release/version)"
       dry_run="$(cat .release/dry_run)"
       if [ "$dry_run" = "true" ]; then
         echo "dry run: skipping artifact upload for $tag"
@@ -112,7 +107,7 @@ steps:
         echo "dry run: skipping latest tag update"
         exit 0
       fi
-      tag="$(cat .release/tag)"
+      tag="$(cat .release/version)"
       .tangled/scripts/release_helpers.sh latest "$tag" manifest.json main.js
   - name: Publish GitHub release
     command: |
@@ -122,7 +117,7 @@ steps:
         echo "dry run: skipping GitHub release"
         exit 0
       fi
-      tag="$(cat .release/tag)"
+      tag="$(cat .release/version)"
       title="$tag"
       .tangled/scripts/publish_github_release.sh DontBlameMe99/Tick-Tones "$tag" "$title" - main.js manifest.json
   - name: Prune old Tangled release artifacts
