@@ -1,0 +1,114 @@
+workflows:
+  nix:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: push
+        tag: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies: [git, alejandra, deadnix]
+    steps:
+      - name: Nix checks
+        command: |
+          set -eo pipefail
+          alejandra --check .
+          deadnix --fail .
+
+  hygiene:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: push
+        tag: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    clone:
+      depth: full
+    dependencies:
+      - git
+      - python3Packages.pre-commit-hooks
+      - shellcheck
+      - typos
+      - ripsecrets
+      - comrak
+    steps:
+      - name: Repository checks
+        command: |
+          set -eo pipefail
+          git grep -Ilz "" | xargs -0 -r trailing-whitespace-fixer
+          git ls-files -z | xargs -0 -r check-merge-conflict --assume-in-merge
+          git ls-files -z '*.json' | xargs -0 -r check-json
+          git ls-files -z '*.toml' | xargs -0 -r check-toml
+          git ls-files -z '*.yml' '*.yaml' | xargs -0 -r check-yaml --multi
+          git ls-files -z | xargs -0 -r check-symlinks
+          git ls-files -z | xargs -0 -r check-shebang-scripts-are-executable
+          git ls-files --stage | awk '$1 == "100755" { sub(/^[^\t]*\t/, ""); print }' | xargs -r check-executables-have-shebangs
+          if git ls-files --stage | awk '$1 == "160000" { found = 1 } END { exit !found }'; then
+            echo 'Submodules are not allowed' >&2
+            exit 1
+          fi
+          git ls-files -z | xargs -0 -r check-added-large-files --enforce-all
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck
+          typos --force-exclude .
+          ripsecrets --strict-ignore .
+          changed_md=""
+          if [ -n "${TANGLED_PR_TARGET_BRANCH:-}" ]; then
+            git fetch --no-tags origin "refs/heads/$TANGLED_PR_TARGET_BRANCH"
+            base="$(git merge-base FETCH_HEAD HEAD)"
+            changed_md="$(git diff --name-only --diff-filter=ACMR "$base" HEAD -- '*.md')"
+          elif git rev-parse --quiet --verify HEAD^ >/dev/null; then
+            changed_md="$(git diff --name-only --diff-filter=ACMR HEAD^ HEAD -- '*.md')"
+          fi
+          if [ -n "$changed_md" ]; then
+            printf '%s\n' "$changed_md" | xargs -r comrak --inplace
+          fi
+          git diff --exit-code
+
+  links:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: push
+        tag: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies: [git, lychee, cacert]
+    steps:
+      - name: Links
+        command: lychee --config lychee.toml .
+
+  commits:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: push
+        tag: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    clone:
+      depth: full
+    dependencies: [git, gitlint, commitizen]
+    steps:
+      - name: Commit messages
+        command: |
+          set -eo pipefail
+          if [ -n "${TANGLED_PR_TARGET_BRANCH:-}" ]; then
+            git fetch --no-tags origin "refs/heads/$TANGLED_PR_TARGET_BRANCH"
+            range="$(git merge-base FETCH_HEAD HEAD)..HEAD"
+          elif git rev-parse --quiet --verify HEAD^ >/dev/null; then
+            range="HEAD^..HEAD"
+          else
+            range="HEAD"
+          fi
+          if [ "$range" = "HEAD" ]; then
+            gitlint --commit HEAD --ignore body-is-missing --ignore-stdin
+            cz check --message "$(git log -1 --format=%B)" --allow-abort --allowed-prefixes "Bump:" "Merge "
+          else
+            gitlint --commits "$range" --ignore body-is-missing --ignore-stdin
+            cz check --rev-range "$range" --allow-abort --allowed-prefixes "Bump:" "Merge "
+          fi
