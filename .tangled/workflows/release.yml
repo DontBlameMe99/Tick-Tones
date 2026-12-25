@@ -13,6 +13,21 @@ clone:
   depth: full
   tags: true
 
+environment:
+  BUN_INSTALL_CACHE_DIR: /workspace/repo/.cache/bun
+
+cache:
+  - key: tick-tones-bun-deps
+    hash: [package.json, bun.lock]
+    fallback: true
+    paths: [node_modules]
+    when: always
+  - key: tick-tones-bun-cache
+    hash: [bun.lock]
+    fallback: true
+    paths: [.cache/bun]
+    when: always
+
 dependencies:
   - git
   - bun

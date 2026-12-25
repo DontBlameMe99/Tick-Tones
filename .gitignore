@@ -18,3 +18,4 @@ data.json
 .pre-commit-config.yaml
 
 coverage
+.cache/
