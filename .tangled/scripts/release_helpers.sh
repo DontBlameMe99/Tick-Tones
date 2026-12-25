@@ -3,7 +3,6 @@ set -eo pipefail
 
 usage() {
   echo "usage: $0 notes <repo-slug> <new-tag> [previous-tag]" >&2
-  echo "       $0 latest <tag> <artifact>..." >&2
   echo "       $0 prune" >&2
   exit 2
 }
@@ -15,7 +14,7 @@ generate_notes() {
   prev_tag="${3:-}"
   mkdir -p .release
   if [ -z "$prev_tag" ]; then
-    prev_tag="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
+    prev_tag="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | sort -V | tail -n1)"
   fi
   if [ -n "$prev_tag" ]; then
     range="$prev_tag..HEAD"
@@ -59,7 +58,7 @@ prune_artifacts() {
     false|0|no|off|"") dry_run=false ;;
     *) echo "invalid PRUNE_DRY_RUN: $dry_run" >&2; exit 1 ;;
   esac
-  mapfile -t tags < <(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -Vr)
+  mapfile -t tags < <(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | sort -Vr)
   if [ "${#tags[@]}" -le "$keep" ]; then
     echo "prune: only ${#tags[@]} release tags, keeping $keep"
     return 0
@@ -74,11 +73,6 @@ prune_artifacts() {
     fi
   done
   echo "prune: keeping ${tags[*]:0:$keep}"
-  latest_oid="$(git rev-list -n 1 latest 2>/dev/null || true)"
-  if [ -n "$latest_oid" ]; then
-    keep_oid["$latest_oid"]=1
-    echo "prune: keeping latest commit $latest_oid"
-  fi
   xrpc="https://$TANGLED_REPO_KNOT/xrpc"
   work="$(mktemp -d)"
   cursor=""
@@ -135,84 +129,9 @@ prune_artifacts() {
   rm -rf "$work"
 }
 
-advance_latest() {
-  if [ "$#" -lt 2 ]; then usage; fi
-  tag="$1"
-  shift
-  : "${TANGLED_REPO_REPO_DID:?TANGLED_REPO_REPO_DID is missing}"
-  : "${TANGLED_REPO_KNOT:?TANGLED_REPO_KNOT is missing}"
-  : "${TANGLED_REPO_URL:?TANGLED_REPO_URL is missing}"
-  tag_commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
-  newest="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
-  if [ "$tag" != "$newest" ]; then
-    echo "latest: skipping $tag because newest release tag is $newest"
-    return 0
-  fi
-  xrpc="https://$TANGLED_REPO_KNOT/xrpc"
-  work="$(mktemp -d)"
-  cursor=""
-  : > "$work/records.tsv"
-  while :; do
-    curl_args=(-fsS --http1.1 --retry 5 --retry-delay 3 --retry-connrefused --retry-all-errors -G
-      --data-urlencode "repo=$TANGLED_REPO_REPO_DID"
-      --data-urlencode "collection=org.tangled.repo.artifact"
-      --data-urlencode "limit=100")
-    if [ -n "$cursor" ]; then
-      curl_args+=(--data-urlencode "cursor=$cursor")
-    fi
-    curl "${curl_args[@]}" "$xrpc/com.atproto.repo.listRecords" > "$work/page.json"
-    jq -r --arg oid "$tag_commit" '
-      .records[]? | select(.value.subject.oid == $oid) |
-      [.value.name, (.value.artifact.ref."$link" // ""), ((.value.artifact.size // 0) | tostring)] | @tsv
-    ' "$work/page.json" >> "$work/records.tsv"
-    cursor="$(jq -r '.cursor // empty' "$work/page.json")"
-    [ -n "$cursor" ] || break
-  done
-  for name in "$@"; do
-    record="$(awk -F'\t' -v n="$name" '$1 == n { print $2 "\t" $3; exit }' "$work/records.tsv")"
-    if [ -z "$record" ]; then
-      echo "latest: missing release artifact '$name' for $tag ($tag_commit)" >&2
-      rm -rf "$work"
-      return 1
-    fi
-    IFS=$'\t' read -r cid size <<< "$record"
-    status="$(curl -sS -o "$work/blob" -w '%{http_code}' -G "$xrpc/com.atproto.sync.getBlob" \
-      --data-urlencode "did=$TANGLED_REPO_REPO_DID" \
-      --data-urlencode "cid=$cid" || true)"
-    if [ "$status" != "200" ]; then
-      echo "latest: download failed for artifact '$name' ($tag, HTTP ${status:-none})" >&2
-      rm -rf "$work"
-      return 1
-    fi
-    actual="$(wc -c < "$work/blob" | tr -d ' ')"
-    if [ "$actual" != "$size" ]; then
-      echo "latest: artifact '$name' size mismatch for $tag (expected $size, got $actual)" >&2
-      rm -rf "$work"
-      return 1
-    fi
-  done
-  rm -rf "$work"
-  old_latest="$(git ls-remote "$TANGLED_REPO_URL" refs/tags/latest | awk '$2 == "refs/tags/latest" { print $1; exit }')"
-  if [ "$old_latest" = "$tag_commit" ]; then
-    echo "latest: already at $tag ($tag_commit)"
-    return 0
-  fi
-  git -c tag.gpgsign=false tag -f latest "$tag_commit" >/dev/null
-  : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-  goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
-  tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
-  if [ -n "$old_latest" ]; then
-    git -c http.extraHeader="Authorization: Bearer $tok" push \
-      --force-with-lease="refs/tags/latest:$old_latest" "$TANGLED_REPO_URL" "refs/tags/latest"
-  else
-    git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/latest"
-  fi
-  echo "latest: moved to $tag ($tag_commit)"
-}
 cmd="${1:-}"
 case "$cmd" in
   notes) shift; generate_notes "$@" ;;
   prune) shift; prune_artifacts "$@" ;;
-  latest) shift; advance_latest "$@" ;;
   *) usage ;;
 esac

@@ -62,7 +62,7 @@ steps:
       bun run version-bump "$bump"
       version="$(node version.mjs)"
       [ -n "$version" ] || { echo "empty version" >&2; exit 1; }
-      prev="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
+      prev="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | sort -V | tail -n1)"
       .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/tick-tones "$version" "$prev"
       mkdir -p .release
       printf '%s\n' "$version" > .release/version
@@ -114,16 +114,6 @@ steps:
       oid="$(git rev-parse HEAD)"
       .tangled/scripts/upload_artifact.sh manifest.json application/json "$oid"
       .tangled/scripts/upload_artifact.sh main.js text/javascript "$oid"
-  - name: Advance latest tag
-    command: |
-      set -eo pipefail
-      dry_run="$(cat .release/dry_run)"
-      if [ "$dry_run" = "true" ]; then
-        echo "dry run: skipping latest tag update"
-        exit 0
-      fi
-      tag="$(cat .release/version)"
-      .tangled/scripts/release_helpers.sh latest "$tag" manifest.json main.js
   - name: Publish GitHub release
     command: |
       set -eo pipefail

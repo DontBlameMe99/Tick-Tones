@@ -29,7 +29,7 @@ sounds, volume control, and a variety of audio formats.
 ### From Tangled
 
 1. Download the
-   [latest release](https://tangled.org/dontblameme.dontblameme.dev/tick-tones/tags/latest).
+   [latest release](https://tangled.org/dontblameme.dontblameme.dev/tick-tones/tags).
 2. Extract the zip file.
 3. Move the extracted folder to your vault's plugin directory at
    `.obsidian/plugins/`.
